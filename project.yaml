@@ -1,17 +1,17 @@
 {
   "schema_version": 1,
   "project": {
-    "name": "New Jesicat project",
-    "slug": "new-jesicat-project",
-    "description": "Scope awaiting confirmation.",
+    "name": "Elsewhere",
+    "slug": "elsewhere",
+    "description": "Personal exploration atlas for places, events, visits and experiences.",
     "category": "app",
     "stage": "discovery",
     "visibility": "private"
   },
   "repository": {
     "owner": "Jesi-Jemison",
-    "name": "__REPOSITORY__",
-    "id": null
+    "name": "elsewhere",
+    "id": 1486463179
   },
   "hyper": {
     "enabled": true,
