@@ -1,0 +1,11 @@
+# Registration is handled centrally, not by distributing credentials to repositories.
+name: Hyper registration guidance
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  status:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo 'Central Hyper registration requires a verified GitHub App integration. See docs/INTEGRATIONS.md. This workflow does not register a project.'

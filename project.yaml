@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "project": {
+    "name": "New Jesicat project",
+    "slug": "new-jesicat-project",
+    "description": "Scope awaiting confirmation.",
+    "category": "app",
+    "stage": "discovery",
+    "visibility": "private"
+  },
+  "repository": {
+    "owner": "Jesi-Jemison",
+    "name": "__REPOSITORY__",
+    "id": null
+  },
+  "hyper": {
+    "enabled": true,
+    "auto_register": false,
+    "template": "jesicat-standard"
+  },
+  "standards": {
+    "source": "Jesi-Jemison/jesicat-standards",
+    "version": "1"
+  }
+}
