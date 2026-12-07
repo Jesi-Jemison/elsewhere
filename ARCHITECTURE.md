@@ -1,32 +1,20 @@
 # Architecture
 
-This file describes the current build. Replace unknowns after discovery. Do not document a planned service as if it is running.
-
 ## Current system
+No product application has been implemented. This repository currently contains the Jesicat project documentation template and project-specific planning.
 
 - Application: Not implemented
-- Hosting: Not selected
+- Hosting/deployment: Not selected or verified
 - Data store: Not selected
 - Authentication: Not selected
-- External integrations: None verified
-- Scheduled work: None verified
+- External services: None configured or verified
+- Scheduled work: None configured or verified
 
-## Components and data flow
+## Discovery constraints (proposed, not running integrations)
+Locus place identity, Tempus time and shared weather are relevant dependencies. Google Places/Maps requires quota, field-mask, attribution and current storage-policy review; no unrestricted content cache or separate Supabase project.
 
-Describe each running component, what it owns and how data moves between components. Add a small Mermaid diagram only when it makes the actual design easier to understand.
+## Decisions required before implementation
+Define entities, provenance, ownership, privacy, access roles, retention, export/delete, backup/restore, providers, performance/cost limits and recovery. Reuse suitable authorised shared services where approved. No database migration, paid service or new infrastructure is authorised by this plan.
 
-| Component | Purpose | Data owned | Trust boundary | Evidence |
-| --- | --- | --- | --- | --- |
-| [Component] | [Purpose] | [Data] | [Boundary] | [Link] |
-
-## Identity and access
-
-Record authentication, roles, authorisation rules, row-level access and file access. Link tests that prove both allowed and denied access.
-
-## Integrations
-
-Record provider, owner, direction, consent, credentials location, rate limits, retries, idempotency and failure behaviour. Never place secret values here.
-
-## Operations and recovery
-
-Record deployment, migrations, backups, restore steps, monitoring and rollback. Mark unverified steps clearly.
+## Evidence
+This describes template-only repository state reviewed on 7 December 2026. Replace proposed items with implementation evidence as work proceeds.
