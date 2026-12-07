@@ -1,25 +1,16 @@
-# Roadmap
+# Elsewhere roadmap
 
-Hyper is the source for project priorities, task owners, review decisions and release status. This page is the repository summary. Keep one current roadmap and link its evidence.
+Hyper owns current priorities and approvals; this repository records work and evidence. No application build or release is claimed.
 
-## Lifecycle
+| Phase / milestone | Status | Priority | Deliverables and acceptance criteria |
+| --- | --- | --- | --- |
+| 1. Source recovery and product scope | Ready to start | P0 | Review saved-place sources and an owner-approved Takeout sample; confirm provider, rights, retention, import acceptance and shared-service fit. Acceptance: source register, decisions, MVP and unresolved items recorded. |
+| 2. User journeys and design | Planned | P0 | Define core journeys, pages, mobile/desktop behavior, accessibility and original starter visuals. Acceptance: approved design direction and registered source assets/rights. |
+| 3. Architecture, data and security | Planned | P0 | Locus place identity, Tempus time and shared weather are relevant dependencies. Google Places/Maps requires quota, field-mask, attribution and current storage-policy review; no unrestricted content cache or separate Supabase project. Acceptance: current vs proposed architecture, data ownership, privacy/access, export/deletion, costs and approval needs documented before provisioning. |
+| 4. MVP vertical slice | Planned | P1 | Deliver the scoped MVP: Mobile-first map/list/gallery/table/calendar; categories, tags, collections and smart lists; quick capture from links and manual pins; CSV and Google Takeout import with preview/reconciliation, deduplication and note/list preservation; search, filters, sort, grouping and export; separate place data from private ratings, notes, photos, priority, source and visit history; dated event occurrences, expiry, tickets and recurrence. Reuse Locus places and Tempus time semantics. Go Anywhere plans trips, Walk Your World routes, and Mosh Moth gigs. Acceptance: one full user journey works under approved access and recovery model. |
+| 5. Feature development and integrations | Proposed | P1 | Add only prioritised features and permission-aware integrations. Acceptance: project-specific criteria and no duplicated services/data. |
+| 6. QA and release readiness | Planned | P1 | Verify functionality, accessibility, privacy, security, cost, backup/restore, rights, performance and recovery. Acceptance: evidence and required owner approvals before release. |
+| 7. Maintenance and expansion | Proposed | P2 | Review sources, dependencies, provider terms and user feedback; expand after MVP evidence and prioritisation. |
 
-| Phase | Status | Exit evidence |
-| --- | --- | --- |
-| 1. Discovery and environment review | Not started | Verified scope, users, functions, data, access, hosting, integrations, assets and blockers |
-| 2. Consolidation and baseline | Not started | Branch review, recovered work, current documentation and a safe baseline |
-| 3. Product, UX, design and copy review | Not started | Reviewed journeys, mobile layouts, accessibility, visual design and plain-language copy |
-| 4. Engineering, efficiency and resilience review | Not started | Verified architecture, privacy, performance, cost, retries, monitoring, backup and recovery |
-| 5. Prioritisation, implementation and independent QA | Not started | Approved findings, acceptance criteria, implementation and independent checks |
-| 6. Release and ongoing maintenance | Not started | Release gates, production evidence, docs, changelog, tag, rollback and maintenance plan |
-
-Do not mark a phase complete without linked evidence. Record the active phase and next action in Hyper.
-
-## Version path
-
-- **Foundation:** Complete the shared Jesicat OS identity, account, design and integration setup. Track portfolio dates in Hyper.
-- **0.1.0:** First working beta after the applicable foundation and acceptance gates pass.
-- **1.0.0:** Initial release after the approved reviews, user feedback, release checks and known limitations are addressed.
-- **Maintenance:** Use semantic version tags and record each release in CHANGELOG.md.
-
-Do not assign a version because a deployment exists. Record the commit, deployment, date, evidence and limitations for each release.
+## Immediate next milestone
+Review saved-place sources and an owner-approved Takeout sample; confirm provider, rights, retention, import acceptance and shared-service fit.
