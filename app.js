@@ -918,7 +918,7 @@ function render() {
   page = 100;
   root.innerHTML =
     "<header>" +
-    brand +
+    brand.replace("<div", "<h1").replace("</div>", "</h1>") +
     "<div>" +
     btn("Import / backup", files) +
     btn("Lock", () => location.reload()) +
@@ -1021,14 +1021,14 @@ function results() {
     Priority: (x) => -x.u.priority,
     Rating: (x) => -(x.u.rating || 0),
     Distance: (x) => x.km,
-    Next: (x) => x.up || "~",
+    Next: (x) => x.up ? Date.parse(x.up.split("[")[0]) : Infinity,
     Visits: (x) => -x.u.visits.length,
     Category: (x) => x.u.cat || "",
   };
   let compare = (k) => (a, b) => {
     let v = keys[k](a),
       w = keys[k](b);
-    return typeof v === "number" ? v - w : v.localeCompare(w);
+    return typeof v === "number" ? v - w : String(v).localeCompare(String(w));
   };
   rows.sort(compare(view === "Nearby" ? "Distance" : sort));
   if (group && view !== "Nearby") rows.sort(compare(group));

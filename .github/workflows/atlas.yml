@@ -16,6 +16,6 @@ jobs:
       - run: npm run build
       - run: npx playwright install --with-deps chromium
       - run: |
-          npm run dev -- --host 127.0.0.1 &
+          npx vite preview --host 127.0.0.1 --port 5173 &
           curl --retry 15 --retry-connrefused http://127.0.0.1:5173
           npm run browser
