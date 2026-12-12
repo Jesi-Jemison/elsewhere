@@ -1,176 +1,1198 @@
-import * as A from './atlas.js'
-import {unlock} from './vault.js'
-import L from 'leaflet'
-import 'leaflet/dist/leaflet.css'
-import 'leaflet.markercluster'
-import 'leaflet.markercluster/dist/MarkerCluster.css'
-import 'leaflet.markercluster/dist/MarkerCluster.Default.css'
-import './style.css'
-const $=s=>document.querySelector(s),root=$('main'),modal=$('dialog'),esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;').replaceAll('>','&gt;')
-let d,vault,view='List',f={},origin=[],map,tiles=false,selected=new Set(),month=A.today().slice(0,7),actions=[],sort='Name',group='',scope=null,page=100
-const views=['List','Map','Gallery','Table','Calendar','Collections','Nearby','Dashboard']
-const act=fn=>{actions.push(fn);return actions.length-1}
-const btn=(s,fn,c='')=>`<button type="button" class="${c}" data-a="${act(fn)}">${esc(s)}</button>`
-const field=(k,l,o='',t='text',extra='')=>`<label>${esc(l)}${Array.isArray(t)?`<select name="${k}" ${extra}><option value="">Choose…</option>${t.map(x=>`<option ${String(o)===String(x)?'selected':''}>${esc(x)}</option>`).join('')}</select>`:t==='area'?`<textarea name="${k}">${esc(o)}</textarea>`:`<input name="${k}" type="${t}" value="${esc(o)}" ${extra}>`}</label>`
-const grid=s=>'<div class="grid">'+s+'</div>',link=(s,x)=>A.url(x)?`<a target="_blank" rel="noopener noreferrer" href="${esc(A.url(x))}">${s} ↗</a>`:''
-const err=e=>alert(e.message||e)
-document.onclick=async e=>{let b=e.target.closest('[data-a]');if(b)try{await actions[b.dataset.a]()}catch(e){err(e)}}
-function form(el,html,fn,submit){
-el.innerHTML='<form>'+html+(submit?'<button class="primary">'+submit+'</button>':'')+'</form>'
-el.querySelector('form').onsubmit=async e=>{e.preventDefault();let b=e.submitter;if(b)b.disabled=true;try{await fn(Object.fromEntries(new FormData(e.target)))}catch(ex){err(ex)}finally{if(b)b.disabled=false}}}
-function pop(title,s,fn,submit){form(modal,btn('Close',()=>modal.close(),'right')+'<h2>'+esc(title)+'</h2>'+s,fn||(()=>{}),submit);modal.showModal();modal.scrollTop=0}
-async function commit(fn){
-let copy=structuredClone(d);fn(copy);A.validate(copy);await vault.save(copy);d=copy;modal.close();selected.clear();render()}
-const brand='<div class="brand"><img src="/rose.svg" width="44" height="44" alt="">Elsewhere</div>'
-function login(create=false){
-form(root,`<section class="login">${brand}<small>PERSONAL EXPLORATION ATLAS</small><h1>${create?'Start an atlas':'Welcome back'}</h1>
-<p>Encrypted in this browser only. Keep a backup before changing devices or preview URLs. Lost passwords cannot be recovered.</p>${field('name','Atlas name','','text','required pattern="[A-Za-z0-9_]+"')+field('pass','Passphrase · 12+ characters','','password','required minlength="12"')}<button class="primary">${create?'Create atlas':'Unlock'}</button>${btn(create?'Back':'New atlas',()=>login(!create))}</section>`,async x=>{try{vault=await unlock(x.name,x.pass,create)}catch(e){throw Error(e.name==='OperationError'?'Check your passphrase':e.message)}d=vault.data;render()})}
-login()
-function filters(){
-let fieldset=[['area','Area'],['cat','Category',d.cats],['list','Collection',d.lists],['tag','Tag prefix'],['status','Visits',['Unvisited','Visited','Planned']],['priority','Priority · 3 highest',['1','2','3']],['rating','Minimum stars',['1','2','3','4','5']],['star','Favourites',['Yes']],['event','Occurrences',['Upcoming','Archive']],['date','On date','date'],['availability','Reported within 30 days',['Available','Unavailable','Unknown']],['minutes','Minutes available','number'],['radius','Radius (km)','number']]
-pop('Filter atlas',grid(fieldset.map(([k,l,t])=>field(k,l,f[k],t)).join(''))+'<p>Distances use your selected centre. Unknown durations and locations drop out when limited.</p>'+btn('Choose centre',centre),x=>{f={q:f.q,...x};scope=null;modal.close();render()},'Apply')}
-function centre(){
-pop('Search from',grid(field('a','Latitude',origin[0],'number','step="any" required')+field('b','Longitude',origin[1],'number','step="any" required'))+btn('Use device location',()=>navigator.geolocation.getCurrentPosition(pos=>{if(modal.open&&$('dialog [name=a]'))apply([pos.coords.latitude,pos.coords.longitude])},err,{timeout:12000}))+btn('Clear centre',()=>apply([])),x=>{if(!A.coords(x.a,x.b))throw Error('Check coordinates');apply([+x.a,+x.b])},'Set centre')
-function apply(o){origin=o;modal.close();render()}}
-function photo(x){return /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(x.photo)?'<img class="photo" alt="'+esc(x.alt)+'" src="'+x.photo+'">':''}
-function show(x){let {p,u,id,km,status,availability,up}=x
-pop(p.name,photo(u)+`<p>${[p.type,u.cat,p.area,p.lat,p.lng,status,u.rating&&u.rating+' stars',u.star&&'Favourite'].filter(Boolean).map(esc).join(' · ')}</p>`+
-btn('Edit',()=>edit(x),'primary')+btn('Record visit',()=>visit(x))+btn(u.star?'Unfavourite':'Favourite',()=>commit(c=>c.items.find(i=>i.id===id).u.star=!u.star))+
-(A.coords(p.lat,p.lng)?btn('Search nearby',()=>{origin=[+p.lat,+p.lng];modal.close();view='Nearby';render()}):'')+
-'<p>'+link('Website',p.link)+link('Tickets',p.ticket)+link('Directions','https://www.google.com/maps/dir/?api=1&destination='+encodeURIComponent(A.coords(p.lat,p.lng)?p.lat+','+p.lng:p.name+' '+(p.area||'')))+'</p>'+
-Object.entries({'Venue':d.items.find(i=>i.id===p.venue)?.p.name,'Next start':up||p.start&&'Past start','First start':p.start,'Repeat':p.repeat,'Through':p.end,'Hours':p.hours,'Season':p.season,'Availability report':availability,'Checked':p.checked,'Evidence':p.provenance,'IDs':p.ids,'Source':u.source,'Priority':u.priority,'Planned':u.plan,'Collections':u.lists.join(', '),'Tags':u.tags.join(', '),'Review':u.review,'Notes':u.note}).filter(([,v])=>v).map(([k,v])=>'<p><b>'+k+'</b> '+esc(v)+'</p>').join('')+
-'<h3>Visit history</h3>'+u.visits.map((v,j)=>'<article>'+photo(v)+esc([v.date,v.rating&&v.rating+' ★',v.note].filter(Boolean).join(' · '))+btn('Edit visit',()=>visit(x,j))+'</article>').join('')+
-btn('Download place reference',()=>download({name:p.name,area:p.area,ids:p.ids,lat:p.lat,lng:p.lng},'reference'))+
-btn('Delete entry',()=>confirm('Delete entry, visits and photos?')&&commit(c=>{c.items=c.items.filter(a=>a.id!==id);for(let i of c.items)if(i.p.venue===id)i.p.venue=''})))}
-const media=x=>field('file','Private photo · JPEG, PNG or WebP','','file','accept="image/jpeg,image/png,image/webp"')+field('alt','Image description',x.alt)+(x.photo?field('remove','Remove photo','',['Yes']):'')
-async function image(x,old){
-let file=x.file;if(x.remove)return {photo:'',alt:''}
-if((file.size||old.photo)&&!x.alt.trim())throw Error('Describe the photo')
-if(!file.size)return {photo:old.photo,alt:x.alt}
-if(file.size>8000000||!['image/png','image/jpeg','image/webp'].includes(file.type))throw Error('Choose a supported photo under 8 MB')
-let img=await createImageBitmap(file),canvas=document.createElement('canvas'),scale=Math.min(1,1400/Math.max(img.width,img.height));canvas.width=img.width*scale;canvas.height=img.height*scale;canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);img.close();return {photo:canvas.toDataURL('image/jpeg',.82),alt:x.alt}}
-function visit({id,p,u},j){let v=u.visits[j]||{},day=A.today(p.zone)
-pop('Visit to '+p.name,field('date','Visited',v.date||day,'date','required max="'+day+'"')+field('rating','Stars',v.rating,['1','2','3','4','5'])+field('note','Memory',v.note,'area')+media(v)+field('done','Clear planned visit','',['Yes']),async x=>{let data={date:x.date,rating:x.rating,note:x.note,...await image(x,v)};await commit(c=>{let a=c.items.find(i=>i.id===id).u;a.visits[j??a.visits.length]=data;if(x.done)a.plan=''})},'Save visit')}
-const organiser=u=>grid(field('cat','Category',u.cat,d.cats)+field('priority','Priority · 3 highest',u.priority,['1','2','3'])+field('lists','Collections, comma separated',u.lists.join(', '))+field('tags','Tags, e.g. nature/coast',u.tags.join(', ')))
-function edit(item=A.entry()){
-let {p,u,id}=item
-let fields=[['area','Area'],['type','Kind',['Place','Venue','Experience','Exhibition','Festival','Market','Installation','Event','Seasonal']],['lat','Latitude'],['lng','Longitude'],['link','Website or Maps URL','url'],['ticket','Booking URL','url'],['minutes','Duration in minutes','number'],['zone','IANA time zone'],['start','First local start','datetime-local'],['repeat','Repeat',['Weekly','Daily']],['end','Last date','date'],['hours','Opening hours'],['season','Season'],['availability','Reported status',['Available','Unavailable']],['checked','Checked on','date'],['ids','Provider IDs · JSON object'],['provenance','Field sources · field, source, checked date','area']]
-let places=d.items.filter(x=>x.id!==id&&['Place','Venue'].includes(x.p.type))
-pop(p.name?'Edit entry':'Save somewhere',field('name','Name or paste a URL',p.name,'text','required')+organiser(u)+grid(field('note','Private notes',u.note,'area')+field('plan','Planned date',u.plan,'date')+field('rating','Stars',u.rating,['1','2','3','4','5'])+field('review','Review',u.review)+field('source','Discovered via',u.source)+media(u))+
-'<details '+(p.start||p.lat!=null?'open':'')+'><summary>Location, links, timing and sources</summary>'+grid(fields.map(([k,l,t])=>field(k,l,p[k],t)).join('')+'<label>Venue<select name="venue"><option value="">None</option>'+places.map(x=>'<option value="'+esc(x.id)+'" '+(x.id===p.venue?'selected':'')+'>'+esc(x.p.name)+'</option>').join('')+'</select></label>')+'</details>',async x=>{
-let facts=Object.fromEntries(fields.map(([k])=>[k,x[k]]));facts.name=x.name.trim();facts.venue=x.venue;facts.zone||=A.zone;facts.type||='Place';facts.link||=A.url(x.name)
-if(!facts.name||(x.lng||x.lat)&&!A.coords(x.lat,x.lng)||x.end&&x.end<x.start.slice(0,10)||x.start&&A.times(facts,x.start.slice(0,10),1)[0]?.slice(0,16)!==x.start.slice(0,16))throw Error('Check name, coordinates and dates')
-if(x.ids&&Object.prototype.toString.call(JSON.parse(x.ids))!=='[object Object]')throw Error('Use a JSON object for IDs')
-let updated={id,p:facts,u:{...u,cat:x.cat,priority:x.priority||'2',plan:x.plan,rating:x.rating,review:x.review,source:x.source,note:x.note,tags:A.split(x.tags),lists:A.split(x.lists),...await image(x,u)}}
-let [hit]=A.duplicate(d.items.filter(i=>i.id!==id),updated)
-if(hit&&!confirm('Possible match with '+hit.p.name+'. Save separately?'))return
-await commit(c=>{let j=c.items.findIndex(i=>i.id===id);c.items[j<0?c.items.length:j]=updated;c.lists=[...new Set([...c.lists,...updated.u.lists])]})
-},'Save entry')}
+import { nearby, mapLink } from "./providers.js";
+import * as A from "./atlas.js";
+import { unlock } from "./vault.js";
+import L from "leaflet";
+import "leaflet/dist/leaflet.css";
+import "leaflet.markercluster";
+import "leaflet.markercluster/dist/MarkerCluster.css";
+import "leaflet.markercluster/dist/MarkerCluster.Default.css";
+import "./style.css";
+const $ = (s) => document.querySelector(s),
+  root = $("main"),
+  modal = $("dialog"),
+  esc = (s) =>
+    String(s ?? "")
+      .replaceAll("&", "&amp;")
+      .replaceAll("<", "&lt;")
+      .replaceAll('"', "&quot;")
+      .replaceAll(">", "&gt;");
+let d,
+  vault,
+  view = "List",
+  f = {},
+  origin = [],
+  map,
+  tiles = false,
+  selected = new Set(),
+  month = A.today().slice(0, 7),
+  actions = [],
+  sort = "Name",
+  group = "",
+  scope = null,
+  page = 100;
+const views = [
+  "List",
+  "Map",
+  "Gallery",
+  "Table",
+  "Calendar",
+  "Collections",
+  "Nearby",
+  "Dashboard",
+];
+const act = (fn) => {
+  actions.push(fn);
+  return actions.length - 1;
+};
+const btn = (s, fn, c = "") =>
+  `<button type="button" class="${c}" data-a="${act(fn)}">${esc(s)}</button>`;
+const field = (k, l, o = "", t = "text", extra = "") =>
+  `<label>${esc(l)}${Array.isArray(t) ? `<select name="${k}" ${extra}><option value="">Choose…</option>${t.map((x) => `<option ${String(o) === String(x) ? "selected" : ""}>${esc(x)}</option>`).join("")}</select>` : t === "area" ? `<textarea name="${k}">${esc(o)}</textarea>` : `<input name="${k}" type="${t}" value="${esc(o)}" ${extra}>`}</label>`;
+const grid = (s) => '<div class="grid">' + s + "</div>",
+  link = (s, x) =>
+    A.url(x)
+      ? `<a target="_blank" rel="noopener noreferrer" href="${esc(A.url(x))}">${s} ↗</a>`
+      : "";
+const err = (e) => alert(e.message || e);
+document.onclick = async (e) => {
+  let b = e.target.closest("[data-a]");
+  if (b)
+    try {
+      await actions[b.dataset.a]();
+    } catch (e) {
+      err(e);
+    }
+};
+function form(el, html, fn, submit) {
+  el.innerHTML =
+    "<form>" +
+    html +
+    (submit ? '<button class="primary">' + submit + "</button>" : "") +
+    "</form>";
+  el.querySelector("form").onsubmit = async (e) => {
+    e.preventDefault();
+    let b = e.submitter;
+    if (b) b.disabled = true;
+    try {
+      await fn(Object.fromEntries(new FormData(e.target)));
+    } catch (ex) {
+      err(ex);
+    } finally {
+      if (b) b.disabled = false;
+    }
+  };
+}
+function pop(title, s, fn, submit) {
+  form(
+    modal,
+    btn("Close", () => modal.close(), "right") +
+      '<h2 id="dialog-heading">' +
+      esc(title) +
+      "</h2>" +
+      s,
+    fn || (() => {}),
+    submit,
+  );
+  modal.setAttribute("aria-labelledby", "dialog-heading");
+  modal.showModal();
+  modal.scrollTop = 0;
+}
+async function commit(fn) {
+  let copy = structuredClone(d);
+  fn(copy);
+  A.validate(copy);
+  if (new Blob([JSON.stringify(copy)]).size > 99000000)
+    throw Error(
+      "Atlas exceeds the backup limit. Remove large photos before saving.",
+    );
+  await vault.save(copy);
+  d = copy;
+  modal.close();
+  modal.replaceChildren();
+  selected.clear();
+  render();
+}
+const brand =
+  '<div class="brand"><img src="/rose.svg" width="44" height="44" alt="">Elsewhere</div>';
+function login(create = false) {
+  form(
+    root,
+    `<section class="login">${brand}<small>PERSONAL EXPLORATION ATLAS</small><h1>${create ? "Start an atlas" : "Welcome back"}</h1>
+<p>Encrypted in this browser only. Keep a backup before changing devices or preview URLs. Lost passwords cannot be recovered.</p>${field("name", "Atlas name", "", "text", 'required pattern="[A-Za-z0-9_]+"') + field("pass", "Passphrase · 12+ characters", "", "password", 'required minlength="12"')}<button class="primary">${create ? "Create atlas" : "Unlock"}</button>${btn(create ? "Back" : "New atlas", () => login(!create))}</section>`,
+    async (x) => {
+      try {
+        vault = await unlock(x.name, x.pass, create);
+      } catch (e) {
+        throw Error(
+          e.name === "OperationError" ? "Check your passphrase" : e.message,
+        );
+      }
+      d = vault.data;
+      render();
+    },
+  );
+}
+login();
+function filters() {
+  let fieldset = [
+    ["area", "Area"],
+    ["season", "Season contains"],
+    ["hours", "Hours contain"],
+    ["cat", "Category", d.cats],
+    ["list", "Collection", d.lists],
+    ["tag", "Tag prefix"],
+    ["status", "Visits", ["Unvisited", "Visited", "Planned"]],
+    ["priority", "Priority · 3 highest", ["1", "2", "3"]],
+    ["rating", "Minimum stars", ["1", "2", "3", "4", "5"]],
+    ["star", "Favourites", ["Yes"]],
+    ["event", "Occurrences", ["Upcoming", "Archive"]],
+    ["date", "On date", "date"],
+    [
+      "availability",
+      "Reported within 30 days",
+      ["Available", "Unavailable", "Unknown"],
+    ],
+    ["minutes", "Minutes available", "number"],
+    ["radius", "Radius (km)", "number"],
+  ];
+  pop(
+    "Filter atlas",
+    grid(fieldset.map(([k, l, t]) => field(k, l, f[k], t)).join("")) +
+      "<p>Distances use your selected centre. Unknown durations and locations drop out when limited.</p>" +
+      btn("Choose centre", centre),
+    (x) => {
+      f = { q: f.q, ...x };
+      scope = null;
+      modal.close();
+      render();
+    },
+    "Apply",
+  );
+}
+function centre() {
+  pop(
+    "Search from",
+    grid(
+      field("a", "Latitude", origin[0], "number", 'step="any" required') +
+        field("b", "Longitude", origin[1], "number", 'step="any" required'),
+    ) +
+      btn("Use device location", () =>
+        navigator.geolocation.getCurrentPosition(
+          (pos) => {
+            if (modal.open && $("dialog [name=a]"))
+              apply([pos.coords.latitude, pos.coords.longitude]);
+          },
+          err,
+          { timeout: 12000 },
+        ),
+      ) +
+      btn("Clear centre", () => apply([])),
+    (x) => {
+      if (!A.coords(x.a, x.b)) throw Error("Check coordinates");
+      apply([+x.a, +x.b]);
+    },
+    "Set centre",
+  );
+  function apply(o) {
+    origin = o;
+    modal.close();
+    render();
+  }
+}
+function photo(x) {
+  return /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(x.photo)
+    ? '<img class="photo" alt="' + esc(x.alt) + '" src="' + x.photo + '">'
+    : "";
+}
+function show(x) {
+  let { p, u, id, km, status, availability, up } = x;
+  pop(
+    p.name,
+    photo(u) +
+      `<p>${[p.type, u.cat, p.area, p.lat, p.lng, status, u.rating && u.rating + " stars", u.star && "Favourite"].filter(Boolean).map(esc).join(" · ")}</p>` +
+      btn("Edit", () => edit(x), "primary") +
+      btn("Record visit", () => visit(x)) +
+      btn(u.star ? "Unfavourite" : "Favourite", () =>
+        commit((c) => (c.items.find((i) => i.id === id).u.star = !u.star)),
+      ) +
+      (A.coords(p.lat, p.lng)
+        ? btn("Search nearby", () => {
+            origin = [+p.lat, +p.lng];
+            modal.close();
+            view = "Nearby";
+            render();
+          })
+        : "") +
+      "<p>" +
+      link("Website", p.link) +
+      link("Tickets", p.ticket) +
+      link(
+        "Directions",
+        "https://www.google.com/maps/dir/?api=1&destination=" +
+          encodeURIComponent(
+            A.coords(p.lat, p.lng)
+              ? p.lat + "," + p.lng
+              : p.name + " " + (p.area || ""),
+          ),
+      ) +
+      "</p>" +
+      Object.entries({
+        Venue: d.items.find((i) => i.id === p.venue)?.p.name,
+        "Next start": up || (p.start && "Past start"),
+        "First start": p.start,
+        Repeat: p.repeat,
+        Through: p.end,
+        Hours: p.hours,
+        Season: p.season,
+        "Availability report": availability,
+        Checked: p.checked,
+        Evidence: p.provenance,
+        IDs: p.ids,
+        Source: u.source,
+        Priority: u.priority,
+        Planned: u.plan,
+        Collections: u.lists.join(", "),
+        Tags: u.tags.join(", "),
+        Review: u.review,
+        Notes: u.note,
+      })
+        .filter(([, v]) => v)
+        .map(([k, v]) => "<p><b>" + k + "</b> " + esc(v) + "</p>")
+        .join("") +
+      "<details><summary>Field history</summary>" +
+      Object.entries(x.evidence || {})
+        .map(
+          ([k, v]) =>
+            "<p>" + esc(k + " · " + v?.source + " · " + v?.recorded) + "</p>",
+        )
+        .join("") +
+      "</details>" +
+      "<h3>Visit history</h3>" +
+      u.visits
+        .map(
+          (v, j) =>
+            "<article>" +
+            photo(v) +
+            esc(
+              [v.date, v.rating && v.rating + " ★", v.note]
+                .filter(Boolean)
+                .join(" · "),
+            ) +
+            btn("Edit visit", () => visit(x, j)) +
+            "</article>",
+        )
+        .join("") +
+      btn("Download place reference", () =>
+        download(
+          { name: p.name, area: p.area, ids: p.ids, lat: p.lat, lng: p.lng },
+          "reference",
+        ),
+      ) +
+      btn(
+        "Delete entry",
+        () =>
+          confirm("Delete entry, visits and photos?") &&
+          commit((c) => {
+            c.items = c.items.filter((a) => a.id !== id);
+            for (let i of c.items) if (i.p.venue === id) i.p.venue = "";
+          }),
+      ),
+  );
+}
+const media = (x) =>
+  field(
+    "file",
+    "Private photo · JPEG, PNG or WebP",
+    "",
+    "file",
+    'accept="image/jpeg,image/png,image/webp"',
+  ) +
+  field("alt", "Image description", x.alt) +
+  (x.photo ? field("remove", "Remove photo", "", ["Yes"]) : "");
+async function image(x, old) {
+  let file = x.file;
+  if (x.remove) return { photo: "", alt: "" };
+  if ((file.size || old.photo) && !x.alt.trim())
+    throw Error("Describe the photo");
+  if (!file.size) return { photo: old.photo, alt: x.alt };
+  if (
+    file.size > 8000000 ||
+    !["image/png", "image/jpeg", "image/webp"].includes(file.type)
+  )
+    throw Error("Choose a supported photo under 8 MB");
+  let img = await createImageBitmap(file),
+    canvas = document.createElement("canvas"),
+    scale = Math.min(1, 1400 / Math.max(img.width, img.height));
+  canvas.width = img.width * scale;
+  canvas.height = img.height * scale;
+  canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+  img.close();
+  return { photo: canvas.toDataURL("image/jpeg", 0.82), alt: x.alt };
+}
+function visit({ id, p, u }, j) {
+  let v = u.visits[j] || {},
+    day = A.today(p.zone);
+  pop(
+    "Visit to " + p.name,
+    field(
+      "date",
+      "Visited",
+      v.date || day,
+      "date",
+      'required max="' + day + '"',
+    ) +
+      field("rating", "Stars", v.rating, ["1", "2", "3", "4", "5"]) +
+      field("note", "Memory", v.note, "area") +
+      media(v) +
+      field("done", "Clear planned visit", "", ["Yes"]),
+    async (x) => {
+      let data = {
+        date: x.date,
+        rating: x.rating,
+        note: x.note,
+        ...(await image(x, v)),
+      };
+      await commit((c) => {
+        let a = c.items.find((i) => i.id === id).u;
+        a.visits[j ?? a.visits.length] = data;
+        if (x.done) a.plan = "";
+      });
+    },
+    "Save visit",
+  );
+}
+const organiser = (u) =>
+  grid(
+    field("cat", "Category", u.cat, d.cats) +
+      field("priority", "Priority · 3 highest", u.priority, ["1", "2", "3"]) +
+      field("lists", "Collections, comma separated", u.lists.join(", ")) +
+      field("tags", "Tags, e.g. nature/coast", u.tags.join(", ")),
+  );
+function edit(item = A.entry()) {
+  let { p, u, id } = item;
+  let fields = [
+    ["area", "Area"],
+    [
+      "type",
+      "Kind",
+      [
+        "Place",
+        "Venue",
+        "Experience",
+        "Exhibition",
+        "Festival",
+        "Market",
+        "Installation",
+        "Event",
+        "Seasonal",
+      ],
+    ],
+    ["lat", "Latitude"],
+    ["lng", "Longitude"],
+    ["link", "Website or Maps URL", "url"],
+    ["ticket", "Booking URL", "url"],
+    ["minutes", "Duration in minutes", "number"],
+    ["zone", "IANA time zone"],
+    ["start", "First local start", "datetime-local"],
+    ["repeat", "Repeat", ["Weekly", "Daily"]],
+    ["end", "Last date", "date"],
+    ["hours", "Opening hours"],
+    ["season", "Season"],
+    ["availability", "Reported status", ["Available", "Unavailable"]],
+    ["checked", "Checked on", "date"],
+    ["ids", "Provider IDs · JSON object"],
+    ["provenance", "Field sources · field, source, checked date", "area"],
+  ];
+  let places = d.items.filter(
+    (x) => x.id !== id && ["Place", "Venue"].includes(x.p.type),
+  );
+  pop(
+    p.name ? "Edit entry" : "Save somewhere",
+    field("name", "Name or paste a URL", p.name, "text", "required") +
+      organiser(u) +
+      grid(
+        field("note", "Private notes", u.note, "area") +
+          field("plan", "Planned date", u.plan, "date") +
+          field("rating", "Stars", u.rating, ["1", "2", "3", "4", "5"]) +
+          field("review", "Review", u.review) +
+          field("source", "Discovered via", u.source) +
+          media(u),
+      ) +
+      "<details " +
+      (p.start || p.lat != null ? "open" : "") +
+      "><summary>Location, links, timing and sources</summary>" +
+      grid(
+        fields.map(([k, l, t]) => field(k, l, p[k], t)).join("") +
+          '<label>Venue<select name="venue"><option value="">None</option>' +
+          places
+            .map(
+              (x) =>
+                '<option value="' +
+                esc(x.id) +
+                '" ' +
+                (x.id === p.venue ? "selected" : "") +
+                ">" +
+                esc(x.p.name) +
+                "</option>",
+            )
+            .join("") +
+          "</select></label>",
+      ) +
+      "</details>",
+    async (x) => {
+      let facts = Object.fromEntries(fields.map(([k]) => [k, x[k]]));
+      facts.name = x.name.trim();
+      facts.venue = x.venue;
+      facts.zone ||= A.zone;
+      facts.type ||= "Place";
+      facts.link ||= A.url(x.name);
+      facts.ids ||= mapLink(facts.link).ids || "";
+      if (
+        !facts.name ||
+        ((x.lng || x.lat) && !A.coords(x.lat, x.lng)) ||
+        (x.end && x.end < x.start.slice(0, 10)) ||
+        (x.start &&
+          A.times(facts, x.start.slice(0, 10), 1)[0]?.slice(0, 16) !==
+            x.start.slice(0, 16))
+      )
+        throw Error("Check name, coordinates and dates");
+      if (
+        x.ids &&
+        Object.prototype.toString.call(JSON.parse(x.ids)) !== "[object Object]"
+      )
+        throw Error("Use a JSON object for IDs");
+      let updated = {
+        id,
+        p: facts,
+        evidence: A.evidence(facts, item),
+        u: {
+          ...u,
+          cat: x.cat,
+          priority: x.priority || "2",
+          plan: x.plan,
+          rating: x.rating,
+          review: x.review,
+          source: x.source,
+          note: x.note,
+          tags: A.split(x.tags),
+          lists: A.split(x.lists),
+          ...(await image(x, u)),
+        },
+      };
+      let [hit] = A.duplicate(
+        d.items.filter((i) => i.id !== id),
+        updated,
+      );
+      if (
+        hit &&
+        !confirm("Possible match with " + hit.p.name + ". Save separately?")
+      )
+        return;
+      await commit((c) => {
+        let j = c.items.findIndex((i) => i.id === id);
+        c.items[j < 0 ? c.items.length : j] = updated;
+        c.lists = [...new Set([...c.lists, ...updated.u.lists])];
+      });
+    },
+    "Save entry",
+  );
+}
 
-function download(x,name){
-let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(x)],{type:'application/json'}));a.download=name+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}
-function files(){
-pop('Import and backup',field('file','CSV, GeoJSON or backup','','file','required')+'<p>Backups contain readable private data, including photos. Store securely.</p>'+btn('Download full backup',()=>download(d,'elsewhere'))+'<h3>Import history</h3>'+d.audit.map(a=>'<p>'+esc(a)+'</p>').join(''),async ({file})=>{
-if(file.size>100000000)throw Error('Use files under 100 MB')
-let {rows,backup}=A.readFile(await file.text())
-if(backup)return pop('Replace this atlas?',esc(backup.items.length+' entries, '+backup.lists.length+' collections. Existing local data will be replaced. Back up first.'),()=>commit(c=>Object.assign(c,backup)),'Replace all data')
-if(!rows.length||rows.length>5000)throw Error('Import 1 to 5,000 rows')
-let headers=Object.keys(rows[0]),keys=['Title','Note','URL','Comment','Tags','Area','Lat','Lng']
-pop('Match fields',field('list','Collection',file.name.replace(/\.[^.]+$/,''),'text','required pattern="[^,]+"')+grid(keys.map(k=>field(k,k,headers.find(h=>h.trim().toLowerCase()===k.toLowerCase()),headers)).join('')),x=>{
-let stage=rows.map(r=>{try{return A.candidate(Object.fromEntries(keys.map(k=>[k,r[x[k]]])),x.list)}catch{return null}})
-preview(stage,x.list)
-},'Review matches')
-},'Read file')}
-function preview(stage,list){
-let seen=d.items.slice(),summary=stage.map((x,j)=>{
-if(!x)return '<p>Row '+(j+1)+' · invalid, skipped</p>'
-let [hit,confidence]=A.duplicate(seen,x);if(!hit)seen.push(x)
-return '<article>'+esc([j+1,x.p.name,x.p.area,x.u.note].join(' · '))+(hit?'<p>Matches '+esc([hit.p.name,hit.p.area,hit.u.note].join(' · '))+'</p>':'')+field('r'+j,confidence,hit?(confidence==='High'?'Combine':'Skip'):'Add',hit?['Combine','Skip','Separate']:['Add','Skip'],'required')+'</article>'})
-pop('Review '+stage.length+' rows','<p>Combine keeps existing fields, adds notes, tags and list memberships. Repeated URL or ID matches default to combine. Check shared links.</p>'+summary.join(''),choices=>commit(c=>{
-let added=0,merged=0
-stage.forEach((x,j)=>{let mode=choices['r'+j];if(!x||mode==='Skip')return
-let [hit]=A.duplicate(c.items,x)
-if(hit&&mode==='Combine'){A.merge(hit,x);merged++}else{c.items.push(x);added++}})
-if(!c.lists.includes(list))c.lists.push(list)
-c.audit.unshift(new Date().toISOString()+' · '+list+' · '+added+' added, '+merged+' combined, '+(stage.length-added-merged)+' skipped')
-}),'Confirm import')}
-function bulk(){
-let ids=new Set(selected)
-pop('Update '+ids.size+' entries','<p>Blank fields stay unchanged. Collections and tags are added.</p>'+organiser({lists:[],tags:[]}),x=>commit(c=>{
-for(let {id,u} of c.items)if(ids.has(id)){
-for(let k of ['cat','priority'])if(x[k])u[k]=x[k]
-for(let k of ['tags','lists'])u[k]=[...new Set([...u[k],...A.split(x[k])])]}
-c.lists=[...new Set([...c.lists,...A.split(x.lists)])]
-}),'Apply changes')}
-function browse(criteria){scope=null;view='List';f={...criteria};render()}
-function manage(k,old){
-let key=k==='cats'?'cat':'list'
-pop(old?'Rename or remove':'Create',field('name','Name',old,'text','required pattern="[^,]+"')+(old?btn('Remove from all entries',()=>confirm('Remove this label everywhere?')&&change('')):''),x=>change(x.name.trim()),'Save')
-function change(name){
-if(name&&d[k].includes(name))throw Error('Already exists')
-return commit(c=>{c[k]=c[k].filter(t=>t!==old);if(name)c[k].push(name)
-if(!old)return
-for(let {u} of c.items){
-if(k==='cats'&&u.cat===old)u.cat=name
-if(k==='lists')u.lists=u.lists.map(l=>l===old?name:l).filter(Boolean)}
-for(let s of c.smart)if(s.f[key]===old)s.f[key]=name
-if(f[key]===old)f[key]=name})}}
-function collections(rows){
-return '<h2>Saved searches</h2>'+d.smart.map((s,i)=>btn(s.name,()=>browse(s.f))+btn('Remove '+s.name,()=>commit(c=>c.smart.splice(i,1)))).join('')+
-['lists','cats'].map(k=>'<h2>'+(k==='cats'?'Categories':'Collections')+'</h2>'+btn('Create',()=>manage(k),'primary')+grid(d[k].map(t=>{
-let a=rows.filter(x=>k==='cats'?x.u.cat===t:x.u.lists.includes(t))
-return '<article>'+btn(t,()=>browse({...f,[k==='cats'?'cat':'list']:t}),'name')+'<p>'+a.filter(x=>x.u.visits.length).length+' / '+a.length+' visited</p>'+btn('Manage '+t,()=>manage(k,t))+'</article>'}).join(''))).join('')}
-function dashboard(rows){
-function drill(label,a){return btn(label+' · '+a.length,()=>{scope=new Set(a.map(x=>x.id));view='List';render()},'metric')}
-let visited=rows.filter(x=>x.u.visits.length),visits=visited.flatMap(x=>x.u.visits.map(v=>({...v,id:x.id})))
-function section(title,a,key){return '<h3>'+title+'</h3>'+A.counts(a,key).map(([k])=>drill(k,a.filter(x=>(key(x)||'Unspecified')===k))).join('')}
-return grid(drill('Saved places',rows.filter(x=>['Place','Venue'].includes(x.p.type)))+drill('Visited entries',visited)+drill('Unvisited',rows.filter(x=>!x.u.visits.length))+drill('Repeat destinations',visited.filter(x=>x.u.visits.length>1))+drill('Upcoming',rows.filter(x=>x.up)))+
-section('Visits by year',visits,v=>v.date.slice(0,4))+section('Visits by month',visits,v=>v.date.slice(0,7))+section('Saved by area',rows,x=>x.p.area)+section('Explored areas',visited,x=>x.p.area)+section('Favourite categories',rows.filter(x=>x.u.star),x=>x.u.cat)+section('Personal ratings',rows,x=>x.u.rating)+
-'<h3>Collection completion</h3>'+d.lists.map(l=>{let a=rows.filter(x=>x.u.lists.includes(l));return drill(l+' · '+a.filter(x=>x.u.visits.length).length+' of',a)}).join('')}
-function calendar(rows){
-let events=[]
-for(let x of rows){
-let add=(day,type)=>{if(day?.startsWith(month))events.push([day,type,x])}
-add(x.u.plan,'Plan');x.u.visits.forEach(v=>add(v.date,'Visited'))
-for(let t of A.times(x.p,month+'-01',32))add(t.slice(0,10),t.slice(11,16)+' '+x.p.zone)}
-return field('month','Month',month,'month')+(events.sort((a,b)=>a[0].localeCompare(b[0])).map(([day,t,x])=>'<article>'+esc(day+' · '+t)+btn(x.p.name,()=>show(x),'name')+'</article>').join('')||'<p>No dates this month.</p>')}
-function drawMap(rows){
-map=L.map('map',{maxZoom:19,attributionControl:true,zoomAnimation:false,fadeAnimation:false}).setView(origin.length?origin:[-33.87,151.21],11)
-if(tiles)L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'}).on('tileerror',()=>{$('#notice').textContent='Some tiles unavailable. The list remains available.'}).addTo(map)
-let markers=L.markerClusterGroup({animate:false}),points=[]
-for(let x of rows)if(Number.isFinite(A.distance(x.p.lat,x.p.lng,0,0))){
-let point=[+x.p.lat,+x.p.lng];points.push(point)
-markers.addLayer(L.marker(point,{title:x.p.name,alt:x.p.name,icon:L.divIcon({className:'pin',html:x.u.visits.length?'✓':'•',iconSize:[30,30]})}).on('click',()=>show(x)))}
-map.addLayer(markers);if(points.length)map.fitBounds(points,{maxZoom:15,padding:[28,28]})
-map.on('click',e=>edit(A.entry({lat:e.latlng.lat.toFixed(6),lng:e.latlng.lng.toFixed(6)})))}
-function render(){
-map?.remove();map=null;actions=[];selected.clear();page=100
-root.innerHTML='<header>'+brand+'<div>'+btn('Import / backup',files)+btn('Lock',()=>location.reload())+btn('+ Save',()=>edit(),'primary')+'</div></header><nav>'+views.map((v,j)=>'<span><img alt="" src="/i'+j+'.svg">'+btn(v,()=>{view=v;render()},view===v?'active':'')+'</span>').join('')+'</nav>'+
-'<div class="tools"><input aria-label="Search" id="q" placeholder="Find a place, area or tag" value="'+esc(f.q)+'">'+btn('Filters · '+Object.values(f).filter(Boolean).length,filters)+btn('Centre'+(origin.length?' ✓':''),centre)+btn('Save search',()=>pop('Save current filters',field('name','Name','','text','required')+'<p>Distance uses the current centre when reopened.</p>',x=>commit(c=>c.smart.push({name:x.name,f:{...f}})),'Save'))+btn('Reset',()=>{f={};scope=null;render()})+'</div><section id="results"></section>'
-let n=actions.length
-function update(){actions.length=n;results()}
-$('#q').oninput=e=>{f.q=e.target.value;page=100;selected.clear();update()};update()}
-function results(){
-map?.remove();map=null
-let rows=d.items.filter(x=>!scope||scope.has(x.id)).map(x=>A.row(x,origin)).filter(x=>A.match(x,f))
-let keys={Name:x=>x.p.name,Area:x=>x.p.area||'',Priority:x=>-x.u.priority,Rating:x=>-(x.u.rating||0),Distance:x=>x.km,Next:x=>x.up||'~',Visits:x=>-x.u.visits.length,Category:x=>x.u.cat||''}
-let compare=k=>(a,b)=>{let v=keys[k](a),w=keys[k](b);return typeof v==='number'?v-w:v.localeCompare(w)}
-rows.sort(compare(view==='Nearby'?'Distance':sort));if(group&&view!=='Nearby')rows.sort(compare(group))
-let subset=rows.slice(0,page)
-let intro='<div class="tools"><h2>'+rows.length+' '+(scope?'in selection':rows.length===1?'entry':'entries')+'</h2>'+field('sort','Order',sort,Object.keys(keys))+field('group','Group',group,['Area','Category'])+btn('Select shown',()=>{selected=new Set(subset.map(x=>x.id));results()})+btn('Edit selected ('+selected.size+')',()=>selected.size&&bulk(),'bulk')+'</div>'
-let table=view==='Table',last=null
-let cards=subset.map(x=>{
-let {p,u,id,km,status,up}=x,g=group&&keys[group](x),heading=group&&g!==last&&!table&&view!=='Nearby'?'<h3>'+esc(g||'Unspecified')+'</h3>':'';last=g
-let name='<input type="checkbox" aria-label="Select '+esc(p.name)+'" value="'+esc(id)+'" '+(selected.has(id)?'checked':'')+'>'+btn((u.star?'★ ':'')+p.name,()=>show(x),'name')
-let cells=[u.cat||p.type,p.area,status,u.priority,u.rating&&u.rating+' ★',Number.isFinite(km)?km.toFixed(1)+' km':'',up?.slice(0,16).replace('T',' ')||u.plan]
-if(table)return '<tr><td>'+name+'</td>'+cells.map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>'
-return heading+'<article>'+(view==='Gallery'?(photo(u)||'<div class="fallback"><img src="/rose.svg" alt=""></div>'):'')+'<div>'+name+'</div><small>'+cells.map((v,i)=>i===3?'P'+v:v).filter(Boolean).map(esc).join(' · ')+'</small></article>'}).join('')
-let content=table?'<div class="scroll"><table><tr>'+['Name','Category','Area','Visits','Priority','Rating','Distance','Next'].map(k=>'<th>'+btn(k,()=>{sort=k;results()})+'</th>').join('')+'</tr>'+cards+'</table></div>':'<div class="'+(view==='Gallery'?'gallery':'')+'">'+cards+'</div>'
-if(view==='Nearby')content='<p>'+(origin.length?'Straight-line distances. Missing locations appear last.':'Choose a centre to sort by distance.')+'</p>'+content
-if(view==='Map')content=btn(tiles?'Hide tiles':'Load OpenStreetMap tiles',()=>{tiles=!tiles;results()})+'<p id="notice">Loading tiles shares your IP and map area with OpenStreetMap. Click the map to pin. '+rows.filter(x=>!A.coords(x.p.lat,x.p.lng)).length+' without coordinates.</p><div id="map"></div>'+btn('Enter pin coordinates',()=>edit(A.entry({lat:''})))+content
-let special={Calendar:calendar,Dashboard:dashboard,Collections:collections}[view]
-$('#results').innerHTML=special?special(rows):intro+content+(rows.length>page?btn('Show more',()=>{page+=100;results()}):'')+(!rows.length?'<article><h2>'+(d.items.length?'No matches':'Where to first?')+'</h2>'+btn('Save a place',()=>edit(),'primary')+btn('Import a list',files)+'</article>':'')
-$('#results').onchange=e=>{let t=e.target;if(t.type==='checkbox'){selected[t.checked?'add':'delete'](t.value);$('.bulk').textContent='Edit selected ('+selected.size+')';return}
-if(t.name==='month')month=t.value||A.today().slice(0,7);if(t.name==='sort')sort=t.value||'Name';if(t.name==='group')group=t.value;results()}
-if(view==='Map')drawMap(rows)}
-
+function download(x, name) {
+  let a = document.createElement("a");
+  a.href = URL.createObjectURL(
+    new Blob([JSON.stringify(x)], { type: "application/json" }),
+  );
+  a.download = name + ".json";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+function files() {
+  pop(
+    "Import and backup",
+    field("file", "CSV, GeoJSON or backup", "", "file", "required") +
+      "<p>Backups contain readable private data, including photos. Store securely.</p>" +
+      btn("Download full backup", () => download(d, "elsewhere")) +
+      "<h3>Import history</h3>" +
+      d.audit.map((a) => "<p>" + esc(a) + "</p>").join(""),
+    async ({ file }) => {
+      if (file.size > 100000000) throw Error("Use files under 100 MB");
+      let { rows, backup } = A.readFile(await file.text());
+      if (backup)
+        return pop(
+          "Replace this atlas?",
+          esc(
+            backup.items.length +
+              " entries, " +
+              backup.lists.length +
+              " collections. Existing local data will be replaced. Back up first.",
+          ),
+          () => commit((c) => Object.assign(c, backup)),
+          "Replace all data",
+        );
+      if (!rows.length || rows.length > 5000)
+        throw Error("Import 1 to 5,000 rows");
+      let headers = Object.keys(rows[0]),
+        keys = [
+          "Title",
+          "Note",
+          "URL",
+          "Comment",
+          "Tags",
+          "Area",
+          "Lat",
+          "Lng",
+        ];
+      pop(
+        "Match fields",
+        field(
+          "list",
+          "Collection",
+          file.name.replace(/\.[^.]+$/, ""),
+          "text",
+          'required pattern="[^,]+"',
+        ) +
+          grid(
+            keys
+              .map((k) =>
+                field(
+                  k,
+                  k,
+                  headers.find(
+                    (h) => h.trim().toLowerCase() === k.toLowerCase(),
+                  ),
+                  headers,
+                ),
+              )
+              .join(""),
+          ),
+        (x) => {
+          if (!x.Title && !x.URL) throw Error("Map a title or URL first");
+          let stage = rows.map((r) => {
+            try {
+              return A.candidate(
+                Object.fromEntries(keys.map((k) => [k, r[x[k]]])),
+                x.list,
+              );
+            } catch {
+              return null;
+            }
+          });
+          preview(stage, x.list);
+        },
+        "Review matches",
+      );
+    },
+    "Read file",
+  );
+}
+function preview(stage, list) {
+  let seen = d.items.slice(),
+    summary = stage.map((x, j) => {
+      if (!x) return "<p>Row " + (j + 1) + " · invalid, skipped</p>";
+      let [hit, confidence] = A.duplicate(seen, x);
+      if (!hit) seen.push(x);
+      return (
+        "<article>" +
+        esc(
+          [
+            j + 1,
+            x.p.name,
+            x.p.area,
+            x.p.link,
+            x.p.lat,
+            x.p.lng,
+            x.u.note,
+          ].join(" · "),
+        ) +
+        (hit
+          ? "<p>Matches " +
+            esc([hit.p.name, hit.p.area, hit.p.link, hit.u.note].join(" · ")) +
+            "</p>"
+          : "") +
+        field(
+          "r" + j,
+          confidence,
+          hit ? (confidence === "High" ? "Combine" : "Skip") : "Add",
+          hit ? ["Combine", "Skip", "Separate"] : ["Add", "Skip"],
+          "required",
+        ) +
+        "</article>"
+      );
+    });
+  pop(
+    "Review " + stage.length + " rows",
+    "<p>Combine keeps existing fields, adds notes, tags and list memberships. Repeated URL or ID matches default to combine. Check shared links.</p>" +
+      summary.join(""),
+    (choices) =>
+      commit((c) => {
+        let added = 0,
+          merged = 0;
+        stage.forEach((x, j) => {
+          let mode = choices["r" + j];
+          if (!x || mode === "Skip") return;
+          let [hit] = A.duplicate(c.items, x);
+          if (hit && mode === "Combine") {
+            A.merge(hit, x);
+            merged++;
+          } else {
+            x.p.ids ||= mapLink(x.p.link).ids || "";
+            x.evidence = A.evidence(x.p, {}, "Import from " + list);
+            c.items.push(x);
+            added++;
+          }
+        });
+        if (!c.lists.includes(list)) c.lists.push(list);
+        c.audit.unshift(
+          new Date().toISOString() +
+            " · " +
+            list +
+            " · " +
+            added +
+            " added, " +
+            merged +
+            " combined, " +
+            (stage.length - added - merged) +
+            " skipped",
+        );
+      }),
+    "Confirm import",
+  );
+}
+function bulk() {
+  let ids = new Set(selected);
+  pop(
+    "Update " + ids.size + " entries",
+    "<p>Blank fields stay unchanged. Collections and tags are added.</p>" +
+      organiser({ lists: [], tags: [] }),
+    (x) =>
+      commit((c) => {
+        for (let { id, u } of c.items)
+          if (ids.has(id)) {
+            for (let k of ["cat", "priority"]) if (x[k]) u[k] = x[k];
+            for (let k of ["tags", "lists"])
+              u[k] = [...new Set([...u[k], ...A.split(x[k])])];
+          }
+        c.lists = [...new Set([...c.lists, ...A.split(x.lists)])];
+      }),
+    "Apply changes",
+  );
+}
+function browse(criteria) {
+  scope = null;
+  view = "List";
+  f = { ...criteria };
+  render();
+}
+function manage(k, old) {
+  let key = k === "cats" ? "cat" : "list";
+  pop(
+    old ? "Rename or remove" : "Create",
+    field("name", "Name", old, "text", 'required pattern="[^,]+"') +
+      (old
+        ? btn(
+            "Remove from all entries",
+            () => confirm("Remove this label everywhere?") && change(""),
+          )
+        : ""),
+    (x) => change(x.name.trim()),
+    "Save",
+  );
+  function change(name) {
+    if (name && d[k].includes(name)) throw Error("Already exists");
+    return commit((c) => {
+      c[k] = c[k].filter((t) => t !== old);
+      if (name) c[k].push(name);
+      if (!old) return;
+      for (let { u } of c.items) {
+        if (k === "cats" && u.cat === old) u.cat = name;
+        if (k === "lists")
+          u.lists = u.lists.map((l) => (l === old ? name : l)).filter(Boolean);
+      }
+      for (let s of c.smart) if (s.f[key] === old) s.f[key] = name;
+      if (f[key] === old) f[key] = name;
+    });
+  }
+}
+function collections(rows) {
+  return (
+    "<h2>Saved searches</h2>" +
+    d.smart
+      .map(
+        (s, i) =>
+          btn(s.name, () => browse(s.f)) +
+          btn("Remove " + s.name, () => commit((c) => c.smart.splice(i, 1))),
+      )
+      .join("") +
+    ["lists", "cats"]
+      .map(
+        (k) =>
+          "<h2>" +
+          (k === "cats" ? "Categories" : "Collections") +
+          "</h2>" +
+          btn("Create", () => manage(k), "primary") +
+          grid(
+            d[k]
+              .map((t) => {
+                let a = rows.filter((x) =>
+                  k === "cats" ? x.u.cat === t : x.u.lists.includes(t),
+                );
+                return (
+                  "<article>" +
+                  btn(
+                    t,
+                    () => browse({ ...f, [k === "cats" ? "cat" : "list"]: t }),
+                    "name",
+                  ) +
+                  "<p>" +
+                  a.filter((x) => x.u.visits.length).length +
+                  " / " +
+                  a.length +
+                  " visited</p>" +
+                  btn("Manage " + t, () => manage(k, t)) +
+                  "</article>"
+                );
+              })
+              .join(""),
+          ),
+      )
+      .join("")
+  );
+}
+function dashboard(rows) {
+  function drill(label, a) {
+    return btn(
+      label + " · " + a.length,
+      () => {
+        scope = new Set(a.map((x) => x.id));
+        view = "List";
+        render();
+      },
+      "metric",
+    );
+  }
+  let locations = rows.filter((x) => ["Place", "Venue"].includes(x.p.type));
+  let visited = rows.filter((x) => x.u.visits.length),
+    visits = visited.flatMap((x) =>
+      x.u.visits.map((v) => ({ ...v, id: x.id })),
+    );
+  function section(title, a, key) {
+    return (
+      "<h3>" +
+      title +
+      "</h3>" +
+      A.counts(a, key)
+        .map(([k]) =>
+          drill(
+            k,
+            a.filter((x) => (key(x) || "Unspecified") === k),
+          ),
+        )
+        .join("")
+    );
+  }
+  return (
+    grid(
+      drill(
+        "Saved places",
+        rows.filter((x) => ["Place", "Venue"].includes(x.p.type)),
+      ) +
+        drill(
+          "Visited places",
+          locations.filter((x) => x.u.visits.length),
+        ) +
+        drill(
+          "Unvisited places",
+          locations.filter((x) => !x.u.visits.length),
+        ) +
+        drill("Visited entries", visited) +
+        drill(
+          "Unvisited",
+          rows.filter((x) => !x.u.visits.length),
+        ) +
+        drill(
+          "Repeat destinations",
+          visited.filter((x) => x.u.visits.length > 1),
+        ) +
+        drill(
+          "Upcoming",
+          rows.filter((x) => x.up),
+        ),
+    ) +
+    section("Visits by year", visits, (v) => v.date.slice(0, 4)) +
+    section("Visits by month", visits, (v) => v.date.slice(0, 7)) +
+    section("Saved by area", rows, (x) => x.p.area) +
+    section("Explored areas", visited, (x) => x.p.area) +
+    section(
+      "Favourite categories",
+      rows.filter((x) => x.u.star),
+      (x) => x.u.cat,
+    ) +
+    section("Personal ratings", rows, (x) => x.u.rating) +
+    "<h3>Collection completion</h3>" +
+    d.lists
+      .map((l) => {
+        let a = rows.filter((x) => x.u.lists.includes(l));
+        return drill(
+          l + " · " + a.filter((x) => x.u.visits.length).length + " of",
+          a,
+        );
+      })
+      .join("")
+  );
+}
+function calendar(rows) {
+  let events = [];
+  for (let x of rows) {
+    let add = (day, type) => {
+      if (day?.startsWith(month)) events.push([day, type, x]);
+    };
+    add(x.u.plan, "Plan");
+    x.u.visits.forEach((v) => add(v.date, "Visited"));
+    for (let t of A.times(x.p, month + "-01", 32))
+      add(t.slice(0, 10), t.slice(11, 16) + " " + x.p.zone);
+  }
+  return (
+    field("month", "Month", month, "month") +
+    (events
+      .sort((a, b) => a[0].localeCompare(b[0]))
+      .map(
+        ([day, t, x]) =>
+          "<article>" +
+          esc(day + " · " + t) +
+          btn(x.p.name, () => show(x), "name") +
+          "</article>",
+      )
+      .join("") || "<p>No dates this month.</p>")
+  );
+}
+function drawMap(rows) {
+  map = L.map("map", {
+    maxZoom: 19,
+    attributionControl: true,
+    zoomAnimation: false,
+    fadeAnimation: false,
+  }).setView(origin.length ? origin : [-33.87, 151.21], 11);
+  if (tiles)
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 19,
+      attribution:
+        '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+    })
+      .on("tileerror", () => {
+        $("#notice").textContent =
+          "Some tiles unavailable. The list remains available.";
+      })
+      .addTo(map);
+  let markers = L.markerClusterGroup({ animate: false }),
+    points = [];
+  for (let x of rows)
+    if (Number.isFinite(A.distance(x.p.lat, x.p.lng, 0, 0))) {
+      let point = [+x.p.lat, +x.p.lng];
+      points.push(point);
+      markers.addLayer(
+        L.marker(point, {
+          title: x.p.name,
+          alt: x.p.name,
+          icon: L.divIcon({
+            className: "pin",
+            html: x.u.visits.length ? "✓" : "•",
+            iconSize: [30, 30],
+          }),
+        }).on("click", () => show(x)),
+      );
+    }
+  map.addLayer(markers);
+  if (points.length) map.fitBounds(points, { maxZoom: 15, padding: [28, 28] });
+  map.on("click", (e) =>
+    edit(
+      A.entry({ lat: e.latlng.lat.toFixed(6), lng: e.latlng.lng.toFixed(6) }),
+    ),
+  );
+}
+function render() {
+  map?.remove();
+  map = null;
+  actions = [];
+  selected.clear();
+  page = 100;
+  root.innerHTML =
+    "<header>" +
+    brand +
+    "<div>" +
+    btn("Import / backup", files) +
+    btn("Lock", () => location.reload()) +
+    btn("+ Save", () => edit(), "primary") +
+    "</div></header><nav>" +
+    views
+      .map(
+        (v, j) =>
+          '<span><img alt="" src="/i' +
+          j +
+          '.svg">' +
+          btn(
+            v,
+            () => {
+              view = v;
+              render();
+            },
+            view === v ? "active" : "",
+          ) +
+          "</span>",
+      )
+      .join("") +
+    "</nav>" +
+    '<div class="tools"><input aria-label="Search" id="q" placeholder="Find a place, area or tag" value="' +
+    esc(f.q) +
+    '">' +
+    btn("Filters · " + Object.values(f).filter(Boolean).length, filters) +
+    btn("Centre" + (origin.length ? " ✓" : ""), centre) +
+    btn("Save search", () =>
+      pop(
+        "Save current filters",
+        field("name", "Name", "", "text", "required") +
+          "<p>Distance uses the current centre when reopened.</p>",
+        (x) => commit((c) => c.smart.push({ name: x.name, f: { ...f } })),
+        "Save",
+      ),
+    ) +
+    btn("Reset", () => {
+      f = {};
+      scope = null;
+      render();
+    }) +
+    '</div><section id="results"></section>';
+  let n = actions.length;
+  function update() {
+    actions.length = n;
+    results();
+  }
+  $("#q").oninput = (e) => {
+    f.q = e.target.value;
+    page = 100;
+    selected.clear();
+    update();
+  };
+  update();
+}
+async function discover() {
+  if (
+    !confirm(
+      "Send your selected centre rounded to three decimal places to Wikidata? No notes or lists are sent.",
+    )
+  )
+    return;
+  pop("Looking nearby", "Contacting Wikidata…");
+  let dialogForm = modal.firstChild;
+  try {
+    let a = await nearby(origin);
+    if (!modal.open || modal.firstChild !== dialogForm) return;
+    pop(
+      "Wikidata around you",
+      "<p>Community records may be incomplete or historical. Review before saving.</p>" +
+        (a
+          .map(
+            (x) =>
+              "<article>" +
+              link("Source", x.p.link) +
+              btn(x.p.name, () => edit(x)) +
+              "</article>",
+          )
+          .join("") || "No records returned."),
+    );
+  } catch {
+    if (modal.open && modal.firstChild === dialogForm)
+      pop(
+        "Discovery unavailable",
+        "Your saved places are still available. Try again later.",
+      );
+  }
+}
+function results() {
+  map?.remove();
+  map = null;
+  let rows = d.items
+    .filter((x) => !scope || scope.has(x.id))
+    .map((x) => A.row(x, origin))
+    .filter((x) => A.match(x, f));
+  let keys = {
+    Name: (x) => x.p.name,
+    Area: (x) => x.p.area || "",
+    Priority: (x) => -x.u.priority,
+    Rating: (x) => -(x.u.rating || 0),
+    Distance: (x) => x.km,
+    Next: (x) => x.up || "~",
+    Visits: (x) => -x.u.visits.length,
+    Category: (x) => x.u.cat || "",
+  };
+  let compare = (k) => (a, b) => {
+    let v = keys[k](a),
+      w = keys[k](b);
+    return typeof v === "number" ? v - w : v.localeCompare(w);
+  };
+  rows.sort(compare(view === "Nearby" ? "Distance" : sort));
+  if (group && view !== "Nearby") rows.sort(compare(group));
+  let subset = rows.slice(0, page);
+  let intro =
+    '<div class="tools"><h2>' +
+    rows.length +
+    " " +
+    (scope ? "in selection" : rows.length === 1 ? "entry" : "entries") +
+    "</h2>" +
+    field("sort", "Order", sort, Object.keys(keys)) +
+    field("group", "Group", group, ["Area", "Category"]) +
+    btn("Select shown", () => {
+      selected = new Set(subset.map((x) => x.id));
+      results();
+    }) +
+    btn(
+      "Edit selected (" + selected.size + ")",
+      () => selected.size && bulk(),
+      "bulk",
+    ) +
+    "</div>";
+  let table = view === "Table",
+    last = null;
+  let cards = subset
+    .map((x) => {
+      let { p, u, id, km, status, up } = x,
+        g = group && keys[group](x),
+        heading =
+          group && g !== last && !table && view !== "Nearby"
+            ? "<h3>" + esc(g || "Unspecified") + "</h3>"
+            : "";
+      last = g;
+      let name =
+        '<input type="checkbox" aria-label="Select ' +
+        esc(p.name) +
+        '" value="' +
+        esc(id) +
+        '" ' +
+        (selected.has(id) ? "checked" : "") +
+        ">" +
+        btn((u.star ? "★ " : "") + p.name, () => show(x), "name");
+      let cells = [
+        u.cat || p.type,
+        p.area,
+        status,
+        u.priority,
+        u.rating && u.rating + " ★",
+        Number.isFinite(km) ? km.toFixed(1) + " km" : "",
+        up?.slice(0, 16).replace("T", " ") || u.plan,
+      ];
+      if (table)
+        return (
+          "<tr><td>" +
+          name +
+          "</td>" +
+          cells.map((v) => "<td>" + esc(v) + "</td>").join("") +
+          "</tr>"
+        );
+      return (
+        heading +
+        "<article>" +
+        (view === "Gallery"
+          ? photo(u) ||
+            '<div class="fallback"><img src="/rose.svg" alt=""></div>'
+          : "") +
+        "<div>" +
+        name +
+        "</div><small>" +
+        cells
+          .map((v, i) => (i === 3 ? "P" + v : v))
+          .filter(Boolean)
+          .map(esc)
+          .join(" · ") +
+        "</small></article>"
+      );
+    })
+    .join("");
+  let content = table
+    ? '<div class="scroll"><table><tr>' +
+      [
+        "Name",
+        "Category",
+        "Area",
+        "Visits",
+        "Priority",
+        "Rating",
+        "Distance",
+        "Next",
+      ]
+        .map(
+          (k) =>
+            "<th>" +
+            btn(k, () => {
+              sort = k;
+              results();
+            }) +
+            "</th>",
+        )
+        .join("") +
+      "</tr>" +
+      cards +
+      "</table></div>"
+    : '<div class="' +
+      (view === "Gallery" ? "gallery" : "") +
+      '">' +
+      cards +
+      "</div>";
+  if (view === "Nearby")
+    content =
+      (origin.length
+        ? btn("Explore Wikidata within 2 km", discover, "primary")
+        : "") +
+      "<p>" +
+      (origin.length
+        ? "Straight-line distances. Missing locations appear last."
+        : "Choose a centre to sort by distance.") +
+      "</p>" +
+      content;
+  if (view === "Map")
+    content =
+      btn(tiles ? "Hide tiles" : "Load OpenStreetMap tiles", () => {
+        tiles = !tiles;
+        results();
+      }) +
+      '<p id="notice">Loading tiles shares your IP and map area with OpenStreetMap. Click the map to pin. ' +
+      rows.filter((x) => !A.coords(x.p.lat, x.p.lng)).length +
+      ' without coordinates.</p><div id="map"></div>' +
+      btn("Enter pin coordinates", () => edit(A.entry({ lat: "" }))) +
+      content;
+  let special = {
+    Calendar: calendar,
+    Dashboard: dashboard,
+    Collections: collections,
+  }[view];
+  $("#results").innerHTML = special
+    ? special(rows)
+    : intro +
+      content +
+      (rows.length > page
+        ? btn("Show more", () => {
+            page += 100;
+            results();
+          })
+        : "") +
+      (!rows.length
+        ? "<article><h2>" +
+          (d.items.length ? "No matches" : "Where to first?") +
+          "</h2>" +
+          btn("Save a place", () => edit(), "primary") +
+          btn("Import a list", files) +
+          "</article>"
+        : "");
+  $("#results").onchange = (e) => {
+    let t = e.target;
+    if (t.type === "checkbox") {
+      selected[t.checked ? "add" : "delete"](t.value);
+      $(".bulk").textContent = "Edit selected (" + selected.size + ")";
+      return;
+    }
+    if (t.name === "month") month = t.value || A.today().slice(0, 7);
+    if (t.name === "sort") sort = t.value || "Name";
+    if (t.name === "group") group = t.value;
+    results();
+  };
+  if (view === "Map") drawMap(rows);
+}

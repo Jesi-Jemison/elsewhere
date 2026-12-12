@@ -6,6 +6,7 @@ Record meaningful user-visible and operational changes from the first approved p
 
 ### Added
 
+- Local encrypted atlas, visits, dashboard, staged imports, original icon set and preview QA on 12 December 2026.
 - Reusable project documentation and Hyper onboarding process.
 
 ### Changed

@@ -1,14 +1,15 @@
 # Elsewhere
 
-Personal exploration atlas for places, events, visits and experiences.
+Private exploration atlas for places, events and memories. [Sprint review](https://github.com/Jesi-Jemison/elsewhere/pull/1) · [Hyper checkpoint](https://github.com/Jesi-Jemison/hyper/issues/20)
 
-## Status
-Ready for discovery and source recovery. This private repository was created from the genuine Jesicat Project Template on 7 December 2026. No application implementation or deployment is claimed.
+## Try the preview
 
-## Start here
-- [Project identity and scope](PROJECT.md)
-- [Roadmap and acceptance criteria](ROADMAP.md)
-- [Current and proposed architecture](ARCHITECTURE.md)
+Choose New atlas, enter an anonymous local name using letters, numbers or underscores and set a unique passphrase of 12 or more characters. Save a location, add it to several comma-separated collections and record a visit. Use Filters and Save search to keep a dynamic shortlist. Nearby uses a manually chosen centre or optional device permission. Map tiles require a separate opt-in.
 
-## Next action
-Review saved-place sources and an owner-approved Takeout sample; confirm provider, rights, retention, import acceptance and shared-service fit.
+Use synthetic records until owner acceptance. Every browser profile and hostname has its own storage. Import / backup exports a readable JSON file containing private notes and photos. Hold it securely. Restore replaces the current atlas. There is no password recovery, account sync or server backup.
+
+## Run
+
+Use Node 24 with npm ci, npm test and npm run build. Start npm run dev on localhost. Run npm run browser in a second terminal with Chrome installed. CI uses Playwright Chromium. Set APP_URL to a local Vite preview to test the compiled build.
+
+[Architecture](ARCHITECTURE.md) · [Storage and metrics](docs/DATABASE.md) · [Views](docs/PAGES.md) · [Assets](docs/ASSETS.md) · [Providers](docs/INTEGRATIONS.md) · [Roadmap](ROADMAP.md) · [Resume](CONTINUATION.md)
