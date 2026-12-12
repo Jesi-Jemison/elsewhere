@@ -1,0 +1,21 @@
+{
+  "name": "elsewhere",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "test": "node --test atlas.test.js",
+    "build": "vite build",
+    "browser": "node browser.mjs"
+  },
+  "dependencies": {
+    "vite": "8.4.2",
+    "leaflet": "1.9.4",
+    "papaparse": "5.7.1",
+    "@js-temporal/polyfill": "0.5.1",
+    "idb-keyval": "6.3.0",
+    "playwright": "1.66.0",
+    "prettier": "3.10.2",
+    "leaflet.markercluster": "1.5.3"
+  }
+}

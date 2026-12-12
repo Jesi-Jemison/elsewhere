@@ -1,0 +1,84 @@
+import Papa from 'papaparse'
+import {Temporal as T} from '@js-temporal/polyfill'
+export const uid=()=>crypto.randomUUID(), zone='Australia/Sydney', split=s=>[...new Set(String(s||'').split(',').map(x=>x.trim()).filter(Boolean))]
+export const blank=()=>({version:1,items:[],cats:split('Restaurant,Café,Bar,Architecture,Heritage,Museum,Gallery,Park,Garden,Nature,Scenic,Walk,Culture,Market,Event,Festival,Unusual,Day trip'),lists:[],smart:[],audit:[]})
+export const url=s=>{try{let u=new URL(s);return ['https:','http:'].includes(u.protocol)?u.href:''}catch{return ''}}
+export const coords=(a,b)=>[a,b].every((x,i)=>x!=null&&String(x).trim()!==''&&Math.abs(+x)<=90*(i+1))
+export function distance(a,b,c,d){
+if(!coords(a,b)||!coords(c,d))return Infinity
+let r=Math.PI/180
+return 12742*Math.asin(Math.min(1,Math.hypot(Math.sin((c-a)*r/2),Math.sqrt(Math.cos(a*r)*Math.cos(c*r))*Math.sin((d-b)*r/2))))
+}
+export const today=(z=zone)=>T.Now.plainDateISO(z).toString()
+export function times(p,from=today(p.zone||zone),limit=90){
+if(!p.start)return []
+let start=T.PlainDateTime.from(p.start),out=[],step={Weekly:7,Daily:1}[p.repeat],date=T.PlainDate.from(from)
+let skip=step?Math.max(0,Math.ceil(start.toPlainDate().until(date).days/step)):0
+for(let i=0;i<limit;i++){
+let x=start.add({days:step?(skip+i)*step:0}),day=x.toPlainDate().toString()
+if(p.end&&day>p.end)break
+if(day>=from)out.push(x.toZonedDateTime(p.zone||zone).toString({smallestUnit:'minute'}))
+if(!step)break
+}return out}
+export function next(p,now=T.Now.instant()){
+if(!p.start)return ''
+return times(p,now.toZonedDateTimeISO(p.zone||zone).toPlainDate().toString(),2).find(x=>T.Instant.compare(T.ZonedDateTime.from(x).toInstant(),now)>=0)||''}
+export function entry(p={},u={}){
+return {id:uid(),p:{type:'Place',zone,...p},u:{tags:[],lists:[],visits:[],priority:'2',...u}}}
+export function row(x,origin=[],now=T.Now.instant()){
+let {p,u}=x,day=now.toZonedDateTimeISO(p.zone||zone).toPlainDate().toString(),up=next(p,now)
+let recent=p.checked&&p.checked<=day&&T.PlainDate.from(p.checked).until(T.PlainDate.from(day)).days<=30
+return {...x,km:distance(p.lat,p.lng,...origin),up,day,status:u.visits.length?'Visited':u.plan?'Planned':'Unvisited',availability:recent&&p.availability||'Unknown'}}
+export function match({p,u,status,km,up,availability},f){
+return (!f.q||[p.name,p.area,p.type,u.note,u.source,...u.tags].join(' ').toLowerCase().includes(f.q.toLowerCase()))&&
+(!f.cat||u.cat===f.cat)&&(!f.list||u.lists.includes(f.list))&&(!f.tag||u.tags.some(t=>t===f.tag||t.startsWith(f.tag+'/')))&&
+(!f.status||(f.status==='Unvisited'?!u.visits.length:f.status==='Planned'?!!u.plan:f.status===status))&&
+(!f.priority||u.priority===f.priority)&&(!f.rating||+u.rating>=+f.rating)&&(!f.star||u.star)&&
+(!f.area||p.area?.toLowerCase().includes(f.area.toLowerCase()))&&(!f.radius||km<=+f.radius)&&(!f.minutes||+p.minutes>0&&+p.minutes<=+f.minutes)&&
+(!f.availability||availability===f.availability)&&(!f.event||(f.event==='Upcoming'?up:p.start&&!up))&&
+(!f.date||u.plan===f.date||u.visits.some(v=>v.date===f.date)||times(p,f.date,1)[0]?.startsWith(f.date))
+}
+export function readFile(s){
+s=s.replace(/^\uFEFF/,'').trim()
+if(/^[{[]/.test(s)){
+let data=JSON.parse(s)
+if(data.version===1){validate(data);return {backup:data}}
+if(data.type!=='FeatureCollection'||!Array.isArray(data.features))throw Error('Use a Saved Places GeoJSON or Elsewhere backup')
+return {rows:data.features.map(({geometry:g,properties:p})=>{
+let [lng,lat]=g?.type==='Point'?g.coordinates:[]
+return {Title:p.Title||p.Location?.['Business Name']||p.name||p.Location?.Address,URL:p['Google Maps URL']||p.url,Note:p.Note||p.Comment,Area:p.Location?.Address,Lat:lat||lng?lat:'',Lng:lat||lng?lng:''}
+})}}
+let parsed=Papa.parse(s,{skipEmptyLines:'greedy',delimiter:','})
+if(parsed.errors.length)throw Error(parsed.errors[0].message)
+let i=parsed.data.findIndex(a=>a.some(v=>/^title$/i.test(v))&&a.some(v=>/^url$/i.test(v)))
+let [keys,...records]=parsed.data.slice(Math.max(i,0))
+if(!keys||new Set(keys).size!==keys.length||records.some(a=>a.length!==keys.length))throw Error('Review duplicate headers or inconsistent columns')
+return {rows:records.map(a=>Object.fromEntries(keys.map((k,j)=>[k,a[j]])))}
+}
+export function candidate(r,list){
+let link=url(r.URL),name=r.Title?.trim()||link
+if(!name||r.URL&&!link||(r.Lat||r.Lng)&&!coords(r.Lat,r.Lng))throw Error('Check title, URL and coordinates')
+return entry({name,link,lat:r.Lat??'',lng:r.Lng??'',area:r.Area||'',provenance:'Imported file'}, {source:list,lists:[list],tags:split(r.Tags),note:[r.Note,r.Comment].filter(Boolean).join('\n')})}
+export function duplicate(items,x){
+let p=x.p,n=s=>String(s||'').toLowerCase().trim()
+let hit=items.find(y=>y.id===x.id||p.link&&p.link===y.p.link)
+if(hit)return [hit,'High']
+hit=items.find(y=>n(y.p.name)===n(p.name)&&(n(y.p.area)===n(p.area)||distance(y.p.lat,y.p.lng,p.lat,p.lng)<.1))
+return hit?[hit,'Review']: [null,'New']}
+export function merge(y,x){
+for(let k of ['tags','lists'])y.u[k]=[...new Set([...y.u[k],...x.u[k]])]
+if(x.u.note&&!y.u.note?.includes(x.u.note))y.u.note=[y.u.note,x.u.note].filter(Boolean).join('\n')
+}
+export function validate(d){
+if(d.version!==1||!['items','cats','lists','smart','audit'].every(k=>Array.isArray(d[k]))||new Set(d.items.map(x=>x.id)).size!==d.items.length)throw Error('Invalid backup')
+for(let {id,p,u} of d.items){
+if(!/^[\w-]+$/.test(id)||typeof p.name!=='string'||!p.name||![...u.tags,...u.lists].every(t=>typeof t==='string')||!Array.isArray(u.visits))throw Error('Invalid entry')
+today(p.zone||zone);if(p.start) times(p)
+for(let v of u.visits)T.PlainDate.from(v.date)
+row({p,u})
+}return d}
+export function counts(a,key){
+let m=new Map
+for(let x of a){let k=key(x)||'Unspecified';m.set(k,(m.get(k)||0)+1)}
+return [...m].sort((a,b)=>b[1]-a[1])}
+
