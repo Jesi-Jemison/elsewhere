@@ -1,4 +1,5 @@
-import { coords, entry } from "./atlas.js";
+import { coords, distance, entry, url } from "./atlas.js";
+
 export function mapLink(value) {
   try {
     let u = new URL(value);
@@ -14,48 +15,111 @@ export function mapLink(value) {
     return {};
   }
 }
-export async function nearby([a, b], request = fetch) {
-  if (!coords(a, b)) throw Error("Select a centre first");
-  let query = `SELECT ?item ?itemLabel ?coord ?distance WHERE {
-SERVICE wikibase:around { ?item wdt:P625 ?coord .
-bd:serviceParam wikibase:center "Point(${Number(b).toFixed(3)} ${Number(a).toFixed(3)})"^^geo:wktLiteral .
-bd:serviceParam wikibase:radius "2" .
-bd:serviceParam wikibase:distance ?distance . }
-SERVICE wikibase:label { bd:serviceParam wikibase:language "en". }
-} ORDER BY ?distance LIMIT 24`;
-  let res = await request(
-    "https://query.wikidata.org/sparql?format=json&query=" +
-      encodeURIComponent(query),
-    {
-      signal: AbortSignal.timeout(12000),
-      credentials: "omit",
-      headers: {
-        Accept: "application/sparql-results+json",
-        "Api-User-Agent": "Elsewhere/0.1 (https://elsewhere.jesicat.online)",
-      },
-    },
-  );
-  if (!res.ok) throw Error("Wikidata unavailable. Try later.");
-  return (await res.json()).results.bindings.flatMap((r) => {
-    let id = r.item.value.split("/").pop(),
-      point = r.coord.value.match(/^Point\(([-.\d]+) ([-.\d]+)\)$/);
-    if (!/^Q\d+$/.test(id) || !point || !coords(point[2], point[1])) return [];
-    return [
-      entry(
-        {
-          name: r.itemLabel.value,
-          link: "https://www.wikidata.org/wiki/" + id,
-          ids: JSON.stringify({ wikidata: id }),
-          lat: point[2],
-          lng: point[1],
-          provenance:
-            "Name, coordinates · Wikidata " +
-            id +
-            " · CC0 · " +
-            new Date().toISOString(),
-        },
-        { source: "Wikidata" },
-      ),
-    ];
+
+export function mapsUrls(place) {
+  const coordinate = coords(place.lat, place.lng);
+  const address = [place.name, place.area].filter(Boolean).join(" ");
+  const target = coordinate ? [place.lat, place.lng].join(",") : address;
+  if (!target) return {};
+  const base = "https://www.google.com/maps/";
+  const make = (path, query) =>
+    base + path + "/?" + new URLSearchParams({ api: "1", ...query });
+  let id;
+  try {
+    id = JSON.parse(place.ids || "{}")?.google;
+  } catch {
+    // Older local records may have malformed identifier text.
+  }
+  const googleId = typeof id === "string" && id.length <= 256 ? id : "";
+  return {
+    place: make("search", {
+      query: target,
+      ...(googleId && { query_place_id: googleId }),
+    }),
+    directions: make("dir", {
+      destination: target,
+      ...(googleId && { destination_place_id: googleId }),
+    }),
+    parking: make("search", { query: "Parking near " + (address || target) }),
+  };
+}
+
+export async function loadCatalogue(request = fetch) {
+  const response = await request("/locus-places.json", {
+    credentials: "omit",
+    signal: AbortSignal.timeout(8000),
   });
+  if (!response.ok) throw Error("Locus catalogue unavailable");
+  const raw = await response.text();
+  if (raw.length > 8 * 1024 * 1024) throw Error("Locus catalogue is too large");
+  const catalogue = JSON.parse(raw);
+  if (
+    catalogue?.version !== 1 ||
+    !Array.isArray(catalogue.places) ||
+    catalogue.places.length > 5000
+  )
+    throw Error("Unsupported Locus catalogue");
+  return catalogue;
+}
+
+export function searchCatalogue(
+  catalogue,
+  { centre = [], query = "", radius = 2 } = {},
+) {
+  const term = query.trim().toLowerCase();
+  const [latitude, longitude] = centre;
+  return catalogue.places
+    .flatMap((place) => {
+      if (
+        !place ||
+        !/^[a-f0-9-]{36}$/i.test(place.id) ||
+        typeof place.name !== "string" ||
+        !place.name.trim() ||
+        !coords(place.latitude, place.longitude) ||
+        ![
+          place.sourceDate,
+          place.licence,
+          place.attribution,
+          place.provider,
+          place.externalId,
+        ].every((field) => typeof field === "string" && field.trim()) ||
+        !url(place.sourceUrl).startsWith("https://")
+      )
+        return [];
+      const km = coords(latitude, longitude)
+        ? distance(latitude, longitude, place.latitude, place.longitude)
+        : 0;
+      const label = [place.name, place.area, place.category]
+        .join(" ")
+        .toLowerCase();
+      return km <= radius && label.includes(term) ? [{ place, km }] : [];
+    })
+    .sort((a, b) => a.km - b.km || a.place.name.localeCompare(b.place.name))
+    .slice(0, 24)
+    .map(({ place }) => {
+      const link =
+        place.provider === "wikidata" && /^Q\d+$/.test(place.externalId)
+          ? "https://www.wikidata.org/wiki/" + place.externalId
+          : place.sourceUrl;
+      const ids = { locus: place.id };
+      if (["wikidata", "overture", "osm"].includes(place.provider))
+        ids[place.provider] = place.externalId;
+      return entry(
+        {
+          name: place.name,
+          area: typeof place.area === "string" ? place.area : "",
+          lat: place.latitude,
+          lng: place.longitude,
+          link,
+          ids: JSON.stringify(ids),
+          provenance: [place.attribution, place.licence, place.sourceDate].join(
+            " · ",
+          ),
+        },
+        {
+          source: "Locus",
+          cat: typeof place.category === "string" ? place.category : "",
+        },
+      );
+    });
 }

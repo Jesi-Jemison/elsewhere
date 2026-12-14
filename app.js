@@ -1,4 +1,9 @@
-import { nearby, mapLink } from "./providers.js";
+import {
+  loadCatalogue,
+  mapLink,
+  mapsUrls,
+  searchCatalogue,
+} from "./providers.js";
 import * as A from "./atlas.js";
 import { unlock } from "./vault.js";
 import L from "leaflet";
@@ -22,7 +27,6 @@ let d,
   f = {},
   origin = [],
   map,
-  tiles = false,
   selected = new Set(),
   month = A.today().slice(0, 7),
   actions = [],
@@ -206,6 +210,7 @@ function photo(x) {
 }
 function show(x) {
   let { p, u, id, km, status, availability, up } = x;
+  const maps = mapsUrls(p);
   pop(
     p.name,
     photo(u) +
@@ -226,15 +231,9 @@ function show(x) {
       "<p>" +
       link("Website", p.link) +
       link("Tickets", p.ticket) +
-      link(
-        "Directions",
-        "https://www.google.com/maps/dir/?api=1&destination=" +
-          encodeURIComponent(
-            A.coords(p.lat, p.lng)
-              ? p.lat + "," + p.lng
-              : p.name + " " + (p.area || ""),
-          ),
-      ) +
+      link("Open in Google Maps", maps.place) +
+      link("Directions", maps.directions) +
+      link("Parking", maps.parking) +
       "</p>" +
       Object.entries({
         Venue: d.items.find((i) => i.id === p.venue)?.p.name,
@@ -510,7 +509,7 @@ function download(x, name) {
 function files() {
   pop(
     "Import and backup",
-    field("file", "CSV, GeoJSON or backup", "", "file", "required") +
+    field("file", "CSV, JSON, GeoJSON, KML or backup", "", "file", "required") +
       "<p>Backups contain readable private data, including photos. Store securely.</p>" +
       btn("Download full backup", () => download(d, "elsewhere")) +
       "<h3>Import history</h3>" +
@@ -532,7 +531,7 @@ function files() {
         );
       if (!rows.length || rows.length > 5000)
         throw Error("Import 1 to 5,000 rows");
-      let headers = Object.keys(rows[0]),
+      let headers = [...new Set(rows.flatMap(Object.keys))],
         keys = [
           "Title",
           "Note",
@@ -570,10 +569,12 @@ function files() {
           if (!x.Title && !x.URL) throw Error("Map a title or URL first");
           let stage = rows.map((r) => {
             try {
-              return A.candidate(
+              const candidate = A.candidate(
                 Object.fromEntries(keys.map((k) => [k, r[x[k]]])),
                 x.list,
               );
+              Object.assign(candidate.p, mapLink(candidate.p.link));
+              return candidate;
             } catch {
               return null;
             }
@@ -873,17 +874,6 @@ function drawMap(rows) {
     zoomAnimation: false,
     fadeAnimation: false,
   }).setView(origin.length ? origin : [-33.87, 151.21], 11);
-  if (tiles)
-    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-      maxZoom: 19,
-      attribution:
-        '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-    })
-      .on("tileerror", () => {
-        $("#notice").textContent =
-          "Some tiles unavailable. The list remains available.";
-      })
-      .addTo(map);
   let markers = L.markerClusterGroup({ animate: false }),
     points = [];
   for (let x of rows)
@@ -975,30 +965,35 @@ function render() {
   };
   update();
 }
+let catalogue;
 async function discover() {
-  if (
-    !confirm(
-      "Send your selected centre rounded to three decimal places to Wikidata? No notes or lists are sent.",
-    )
-  )
-    return;
-  pop("Looking nearby", "Contacting Wikidata…");
-  let dialogForm = modal.firstChild;
+  pop("Searching Locus", "Loading regional places…");
+  const dialogForm = modal.firstChild;
   try {
-    let a = await nearby(origin);
+    catalogue ??= await loadCatalogue();
+    const places = searchCatalogue(catalogue, { centre: origin, query: f.q });
     if (!modal.open || modal.firstChild !== dialogForm) return;
     pop(
-      "Wikidata around you",
-      "<p>Community records may be incomplete or historical. Review before saving.</p>" +
-        (a
-          .map(
-            (x) =>
+      "Locus places",
+      "<p>Coverage is limited to the published regional catalogue. Review the source before saving.</p>" +
+        (catalogue.truncated
+          ? "<p>This catalogue contains a subset of the region.</p>"
+          : "") +
+        (places
+          .map((place) => {
+            const [saved, confidence] = A.duplicate(d.items, place);
+            const exact = saved && confidence === "High";
+            return (
               "<article>" +
-              link("Source", x.p.link) +
-              btn(x.p.name, () => edit(x)) +
-              "</article>",
-          )
-          .join("") || "No records returned."),
+              btn(place.p.name, () => (exact ? show(saved) : edit(place))) +
+              esc(place.p.provenance) +
+              " " +
+              link("Source", place.p.link) +
+              (exact ? " <small>In your atlas</small>" : "") +
+              "</article>"
+            );
+          })
+          .join("") || "<p>No catalogue places match.</p>"),
     );
   } catch {
     if (modal.open && modal.firstChild === dialogForm)
@@ -1021,7 +1016,7 @@ function results() {
     Priority: (x) => -x.u.priority,
     Rating: (x) => -(x.u.rating || 0),
     Distance: (x) => x.km,
-    Next: (x) => x.up ? Date.parse(x.up.split("[")[0]) : Infinity,
+    Next: (x) => (x.up ? Date.parse(x.up.split("[")[0]) : Infinity),
     Visits: (x) => -x.u.visits.length,
     Category: (x) => x.u.cat || "",
   };
@@ -1139,9 +1134,11 @@ function results() {
       "</div>";
   if (view === "Nearby")
     content =
-      (origin.length
-        ? btn("Explore Wikidata within 2 km", discover, "primary")
-        : "") +
+      btn(
+        origin.length ? "Search Locus within 2 km" : "Search Locus places",
+        discover,
+        "primary",
+      ) +
       "<p>" +
       (origin.length
         ? "Straight-line distances. Missing locations appear last."
@@ -1150,11 +1147,7 @@ function results() {
       content;
   if (view === "Map")
     content =
-      btn(tiles ? "Hide tiles" : "Load OpenStreetMap tiles", () => {
-        tiles = !tiles;
-        results();
-      }) +
-      '<p id="notice">Loading tiles shares your IP and map area with OpenStreetMap. Click the map to pin. ' +
+      '<p id="notice">Click the map to pin. ' +
       rows.filter((x) => !A.coords(x.p.lat, x.p.lng)).length +
       ' without coordinates.</p><div id="map"></div>' +
       btn("Enter pin coordinates", () => edit(A.entry({ lat: "" }))) +

@@ -1,4 +1,10 @@
-import { nearby, mapLink } from "./providers.js";
+import {
+  loadCatalogue,
+  mapLink,
+  mapsUrls,
+  searchCatalogue,
+} from "./providers.js";
+import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as a from "./atlas.js";
@@ -68,28 +74,34 @@ test("group visits by month", () =>
     [["2026-02", 2]],
   ));
 
-test("provider failure, consent payload and synthetic coordinates", async () => {
-  await assert.rejects(
-    nearby([0, 0], async () => ({ ok: false, status: 429 })),
+test("Locus uses a fixed snapshot URL and filters coordinates locally", async () => {
+  await assert.rejects(loadCatalogue(async () => ({ ok: false, status: 404 })));
+  const raw = await readFile(
+    new URL("./public/locus-places.json", import.meta.url),
+    "utf8",
   );
-  let list = await nearby([-33.86789, 151.21024], async (url) => {
-    assert.ok(!decodeURIComponent(url).includes("-33.86789"));
-    return {
-      ok: true,
-      json: async () => ({
-        results: {
-          bindings: [
-            {
-              item: { value: "http://www.wikidata.org/entity/Q1" },
-              itemLabel: { value: "Sample" },
-              coord: { value: "Point(151 -33)" },
-            },
-          ],
-        },
-      }),
-    };
+  const catalogue = await loadCatalogue(async (path, options) => {
+    assert.equal(path, "/locus-places.json");
+    assert.equal(options.credentials, "omit");
+    return { ok: true, text: async () => raw };
   });
-  assert.equal(list[0].p.lat, "-33");
+  const found = searchCatalogue(catalogue, {
+    centre: [-33.862, 151.217],
+    query: "gardens",
+  });
+  assert.equal(found.length, 1);
+  assert.equal(found[0].p.name, "Royal Botanic Gardens, Sydney");
+  assert.match(found[0].p.provenance, /CC0-1.0/);
+  assert.ok(JSON.parse(found[0].p.ids).locus);
+  assert.equal(JSON.parse(found[0].p.ids).wikidata, "Q54489");
+  assert.equal(searchCatalogue(catalogue, { centre: [-37, 145] }).length, 0);
+  assert.equal(
+    a.duplicate(found, searchCatalogue(catalogue, { query: "gardens" })[0])[1],
+    "High",
+  );
+});
+
+test("Google Maps place IDs are read from supplied URLs without requesting Google", () => {
   assert.equal(
     JSON.parse(
       mapLink("https://www.google.com/maps/search/?query_place_id=abc").ids,
@@ -97,6 +109,40 @@ test("provider failure, consent payload and synthetic coordinates", async () => 
     "abc",
   );
 });
+test("parking links and Maps links use safe standard URLs", () => {
+  const links = mapsUrls({
+    name: "Café & gardens",
+    area: "Sydney",
+    lat: -33.8,
+    lng: 151.2,
+    ids: JSON.stringify({ google: "place-123" }),
+  });
+  const parking = new URL(links.parking);
+  assert.equal(parking.hostname, "www.google.com");
+  assert.equal(
+    parking.searchParams.get("query"),
+    "Parking near Café & gardens Sydney",
+  );
+  assert.equal(
+    new URL(links.directions).searchParams.get("destination_place_id"),
+    "place-123",
+  );
+  assert.equal(new URL(links.place).searchParams.get("query"), "-33.8,151.2");
+});
+
+test("field mapping accepts structured row arrays and skips broken features", () => {
+  const { rows } = a.readFile(
+    '[null,{"Name":"Sydney","Lat":-33.8,"Lng":151.2}]',
+  );
+  assert.deepEqual(rows, [{}, { Name: "Sydney", Lat: "-33.8", Lng: "151.2" }]);
+  assert.doesNotThrow(() =>
+    a.readFile(
+      '{"type":"FeatureCollection","features":[null,{"properties":null}]}',
+    ),
+  );
+  assert.throws(() => a.readFile("<!DOCTYPE kml><kml/>"), /entities/);
+});
+
 test("invalid backups cannot replace records", () => {
   assert.throws(() => a.validate({ ...a.blank(), items: [{}] }));
   assert.throws(() => a.validate({ ...a.blank(), smart: [null] }));

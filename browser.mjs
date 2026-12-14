@@ -1,7 +1,8 @@
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 const b = await chromium.launch({
-  channel: process.env.CI ? undefined : "chrome",
+  executablePath: process.env.CHROMIUM_PATH || undefined,
+  channel: process.env.CI || process.env.CHROMIUM_PATH ? undefined : "chrome",
 });
 try {
   for (let width of [375, 1280]) {
@@ -59,16 +60,14 @@ try {
     await click("Garden");
     await click("Record visit");
     await fill("note", "Summer");
-    await p
-      .locator("input[type=file]")
-      .setInputFiles({
-        name: "synthetic.png",
-        mimeType: "image/png",
-        buffer: Buffer.from(
-          "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
-          "base64",
-        ),
-      });
+    await p.locator("input[type=file]").setInputFiles({
+      name: "synthetic.png",
+      mimeType: "image/png",
+      buffer: Buffer.from(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+        "base64",
+      ),
+    });
     await fill("alt", "Synthetic pixel");
     await click("Save visit");
     await click("Map");
@@ -103,6 +102,18 @@ try {
       await click("Confirm import");
       await p.getByText("2 entries", { exact: true }).waitFor();
     }
+    await click("Import / backup");
+    await p.locator("input[type=file]").setInputFiles({
+      name: "Walking pins.kml",
+      mimeType: "application/vnd.google-earth.kml+xml",
+      buffer: Buffer.from(
+        '<kml xmlns="http://www.opengis.net/kml/2.2"><Document><Placemark><name>Lookout</name><Point><coordinates>151.12,-33.94,0</coordinates></Point></Placemark></Document></kml>',
+      ),
+    });
+    await click("Read file");
+    await click("Review matches");
+    await click("Confirm import");
+    await p.getByText("3 entries", { exact: true }).waitFor();
     for (let v of [
       "Gallery",
       "Table",
@@ -119,6 +130,34 @@ try {
         v,
       );
     }
+    const requests = [];
+    p.on("request", (request) => requests.push(new URL(request.url())));
+    await click("Nearby");
+    const search = p.getByRole("button", { name: /^Search Locus/ });
+    await search.click();
+    const gallery = "Museum of Contemporary Art Australia";
+    await p
+      .getByRole("dialog")
+      .getByRole("button", { name: gallery, exact: true })
+      .click();
+    await fill("note", "Personal gallery note");
+    await click("Save entry");
+    await search.click();
+    await p.getByText("In your atlas", { exact: true }).waitFor();
+    await p
+      .getByRole("dialog")
+      .getByRole("button", { name: gallery, exact: true })
+      .click();
+    assert.match(
+      await p.locator("dialog").innerText(),
+      /Personal gallery note/,
+    );
+    assert.equal(
+      requests.filter((url) => url.pathname === "/locus-places.json").length,
+      1,
+    );
+    assert.ok(requests.every((url) => url.origin === new URL(p.url()).origin));
+    await click("Close");
     await click("Import / backup");
     let promise = p.waitForEvent("download");
     await click("Download full backup");

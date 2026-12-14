@@ -1,5 +1,12 @@
 # Changelog
 
+## 14 December 2026
+
+- Search the Sydney Locus pilot from Nearby with source attribution and stable place IDs.
+- Remove direct discovery and tile requests to external public services.
+- Add standard Maps launch, directions and parking links.
+
+
 Record meaningful user-visible and operational changes from the first approved product baseline. Keep unreleased work together. Do not copy the repository's full commit history here.
 
 ## [Unreleased]

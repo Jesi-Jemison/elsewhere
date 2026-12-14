@@ -1,0 +1,33 @@
+# Elsewhere execution ledger
+
+14 December 2026, Australia/Sydney. Read this ledger before making sprint changes. [PR #1](https://github.com/Jesi-Jemison/elsewhere/pull/1) is the active branch `sprint/atlas`. Its starting head was `cc11f9a`, with template baseline `8cb1572` on main.
+
+| Phase | Current checkpoint |
+| --- | --- |
+| 1. Personal atlas | Existing preview contains encrypted local atlas, responsive views, manual capture, import preview and reconciliation, collection membership, note preservation, export and restore. Shared account sync and two-account live acceptance remain open. |
+| 2. Discovery and maps | Replaced direct Wikidata queries with Locus snapshot search. Current pilot has two sourced Sydney places, bounded local search, stable IDs and attribution. Existing interactive pin and cluster map works without tiles. Broader provider coverage and licensed regional basemap remain open. |
+| 3. Visits and integration | Existing branch contains repeat visits, calendar recurrence, plans and local analytics. Shared calendar, event, weather, media and Bullet contract verification remains open. |
+| 4. Release | The earlier protected preview at `cc11f9a` was READY. Latest revision requires matching preview and app acceptance. No production promotion or product tag in this checkpoint. |
+| Recovery | Start with open PRs and latest Vercel/Supabase results. Resume first executable item and skip verified work. |
+
+## Data and dependencies
+
+- [Locus catalogue](https://github.com/Jesi-Jemison/locus) owns public place references on existing Jesicat Platform. Additive migration `20261214025833 locus_places` applied. Import `1` contains two Wikidata CC0 places. Live metadata verified RLS on all three tables and schema access denied to anon, authenticated and service roles. No personal data moved.
+- The checked-in snapshot was exported from the shared database. No paid provider, new project, API key or recurring network job for discovery. Standard Google Maps links and Takeout imports remain supported.
+- Platform access is verified. Account adapter, membership policy and two test-account flows remain to be implemented and verified. Use the existing Jesicat Platform account contract and mirror the shared Go Anywhere encrypted backup pattern if suitable. Avoid moving private data into Locus.
+- Previously verified browser acceptance for the existing branch is in [QA-ATLAS.md](QA-ATLAS.md). Owner Takeout sample is optional for fixture-based release scope. No source or media asset was regenerated.
+
+## Next executable work
+
+Check the latest PR preview and acceptance results, then implement shared authentication and explicitly opted-in encrypted snapshots. Verify two account sessions, cross-account read and write denial, stale revisions, restart, restoration and sign-out. Continue independently with repeat-visit and event tests when the account work is occupied. Record results, exact release gates and updated Hyper links here.
+
+## Verification evidence
+
+Manifest validator, 24 Node tests and Vite production build passed. Chromium at 375 px and 1280 px passed the revised [atlas smoke scenarios](QA-ATLAS.md). The source importer passed fixture checks for JSON, GeoJSON, KML and normalised local Parquet. CSV was exercised with the reviewed Sydney extract. Retain manual extraction for KMZ and native Overture GeoParquet projection until those full workflows are verified.
+
+| Scheduled continuation | Australia/Sydney |
+| --- | --- |
+| Maps and discovery | 14 Dec, 14:53:29 AEDT |
+| Visits and integrations | 14 Dec, 15:53:29 AEDT |
+| Release verification | 14 Dec, 16:53:29 AEDT |
+| Recovery | 14 Dec, 19:53:29 AEDT |

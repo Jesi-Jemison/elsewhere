@@ -4,7 +4,7 @@ Private exploration atlas for places, events and memories. [Sprint review](https
 
 ## Try the preview
 
-Choose New atlas, enter an anonymous local name using letters, numbers or underscores and set a unique passphrase of 12 or more characters. Save a location, add it to several comma-separated collections and record a visit. Use Filters and Save search to keep a dynamic shortlist. Nearby uses a manually chosen centre or optional device permission. Map tiles require a separate opt-in.
+Choose New atlas, enter an anonymous local name using letters, numbers or underscores and set a unique passphrase of 12 or more characters. Save a location, add it to several comma-separated collections and record a visit. Use Filters and Save search to keep a dynamic shortlist. Nearby uses a manually chosen centre or optional device permission. Nearby discovery reads the regional Locus catalogue and filters it on your device. The map shows local pins and clusters.
 
 Use synthetic records until owner acceptance. Every browser profile and hostname has its own storage. Import / backup exports a readable JSON file containing private notes and photos. Hold it securely. Restore replaces the current atlas. There is no password recovery, account sync or server backup.
 

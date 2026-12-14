@@ -1,9 +1,11 @@
-# Architecture
+# Elsewhere architecture
 
-The browser runs a Vite bundle. app.js projects one filtered set into nine views. atlas.js handles identity, imports, recurrence, distance and reporting. providers.js isolates Maps URL parsing and bounded Wikidata reads. vault.js commits one validated snapshot at a time.
+The Vite browser app projects a filtered atlas into nine views. Atlas functions handle identity, imports, recurrence, distance and reporting. The vault commits validated encrypted snapshots with revision checks. Shared Jesicat Platform sign-in and private cloud backup remain release tasks.
 
-An atlas UUID identifies a saved entry locally. The p object describes facts, while u holds private state. Both stay encrypted locally. Provider keys never become primary keys. Record a known Locus key under locus in the provider JSON when available. The Locus static atlas and Tempus calendar exporter have no verified matching or recurrence interface for this preview. Local fallback uses ISO days and Temporal IANA zones. No live adapter is claimed.
+## Shared places and private records
 
-Only explicit actions open external links, request tiles, query Wikidata or download data. Place reference export includes name, area, coordinates and provider keys. Review those values before sharing. No API credentials, analytics or scheduled transfers. The default map shows pins on a blank field until tiles are enabled.
+Locus owns stable shared place UUIDs, source observations and licence. Elsewhere keeps per-user saved entries, ratings, notes, collections, visit history and personal media in the encrypted local vault. A saved entry has its own UUID and carries a Locus reference when selected from the catalogue. Existing manual facts and notes remain editable, and a matched Locus ID opens the saved entry.
 
-See [data dictionary](docs/DATABASE.md) and [provider register](docs/INTEGRATIONS.md). The shared project was unavailable through the connected account. No DDL ran. Before sync, validate shared auth, scope every private row and storage object to the authenticated owner, separate licensed shared facts, test two real accounts with denied reads and writes and verify rollback. Never use Quiver for this data.
+The pilot catalogue is a bounded v1 Locus export served by Elsewhere from its own origin. Search and distance filtering operate locally. The map uses the existing Leaflet pins and clusters. Regional MapLibre and PMTiles basemaps require hosting, licence and attribution verification before activation. Google Maps is available via standard outgoing links. No paid discovery or geocoding APIs are used.
+
+Tempus owns shared time semantics. Local dates and recurrence use Temporal and IANA zones while the shared interface is being verified. See the [data dictionary](docs/DATABASE.md), [provider register](docs/INTEGRATIONS.md) and [execution ledger](docs/EXECUTION_LEDGER.md).

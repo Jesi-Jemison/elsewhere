@@ -148,17 +148,60 @@ export function match({ p, u, status, km, up, availability }, f) {
 }
 export function readFile(s) {
   s = s.replace(/^\uFEFF/, "").trim();
+  if (s.startsWith("<")) {
+    if (/<!\s*(?:doctype|entity)/i.test(s))
+      throw Error("KML entities are unsupported");
+    const xml = new DOMParser().parseFromString(s, "application/xml");
+    const root = xml.documentElement;
+    if (root.localName !== "kml") throw Error("Use a valid point KML file");
+    const text = (element, name) =>
+      element?.getElementsByTagNameNS("*", name)[0]?.textContent.trim() || "";
+    return {
+      rows: Array.from(
+        root.getElementsByTagNameNS("*", "Placemark"),
+        (place) => {
+          const point = place.getElementsByTagNameNS("*", "Point")[0];
+          if (!point) return {};
+          const [lng, lat] = text(point, "coordinates").split(",");
+          return {
+            Title: text(place, "name"),
+            Note: text(place, "description"),
+            Lat: lat?.trim(),
+            Lng: lng?.trim(),
+          };
+        },
+      ),
+    };
+  }
   if (/^[{[]/.test(s)) {
-    let data = JSON.parse(s);
-    if (data.version === 1) {
+    const data = JSON.parse(s);
+    if (data?.version === 1) {
       validate(data);
       return { backup: data };
     }
-    if (data.type !== "FeatureCollection" || !Array.isArray(data.features))
-      throw Error("Use a Saved Places GeoJSON or Elsewhere backup");
+    if (Array.isArray(data)) {
+      return {
+        rows: data.map((row) => {
+          if (!row || typeof row !== "object" || Array.isArray(row)) return {};
+          const cells = Object.entries(row).filter(([, value]) =>
+            ["number", "string"].includes(typeof value),
+          );
+          return Object.fromEntries(
+            cells.map(([key, value]) => [key, String(value)]),
+          );
+        }),
+      };
+    }
+    if (data?.type !== "FeatureCollection" || !Array.isArray(data.features))
+      throw Error("Use a row array, Saved Places GeoJSON or Elsewhere backup");
     return {
-      rows: data.features.map(({ geometry: g, properties: p }) => {
-        let [lng, lat] = g?.type === "Point" ? g.coordinates : [];
+      rows: data.features.map((feature) => {
+        const g = feature?.geometry;
+        const p = feature?.properties ?? {};
+        const [lng, lat] =
+          g?.type === "Point" && Array.isArray(g.coordinates)
+            ? g.coordinates
+            : [];
         return {
           Title:
             p.Title ||
