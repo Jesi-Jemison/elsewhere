@@ -28,3 +28,8 @@ Verify the live release's account workspace, Locus locality search and outline a
 - Verification passed locally: 29 Node tests, the project manifest validator, compilation and Chromium smoke at 375 px and 1280 px. The smoke checks smart rules across synchronized atlas views, map attribution, the source profile, deduplication, CSV and KMZ import and backup restore.
 - Database migrations: none. Additional data sources and recurring API spend: none. Existing account integration and production release remain at `7b0e62e` pending approval for the follow-on release.
 - Next executable task: review the preview attached to the pull request, then verify the release in the signed-in Jesicat workspace after owner approval. A real two-account restore and the owner's Takeout archive remain separate acceptance checks.
+
+### Release evidence
+
+- Implementation `9714a95` passed GitHub Atlas and validation checks. [Preview](https://elsewhere-fmpzxrlsm-jesicat.vercel.app) was READY and returned HTTP 200 for the application and all 4,554 Locus locality records. [Elsewhere PR #3](https://github.com/Jesi-Jemison/elsewhere/pull/3).
+- [Hyper PR #36](https://github.com/Jesi-Jemison/hyper/pull/36) reconciles the scope and the Data Mage asset register. [Hyper issue #20](https://github.com/Jesi-Jemison/hyper/issues/20) carries the checkpoint.
