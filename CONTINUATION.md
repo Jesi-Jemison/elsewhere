@@ -1,14 +1,3 @@
-# Elsewhere continuation prompt
+# Resume Elsewhere
 
-Resume Elsewhere from the current main branch. Read PROJECT.md, ROADMAP.md, ARCHITECTURE.md, project.yaml and the Hyper scope (UPCOMING_PROJECTS.md and issue #20 in Jesicat/hyper). Do not rebuild scope from scratch.
-
-## First milestone
-Create a source and permissions map for Locus geographic data, Tempus date/time services, European Travel Network reference data, and Takeout/CSV imports. Define import preview, duplicate reconciliation, source provenance and deletion/undo before implementing connections.
-
-## Work rules
-- Preserve a private personal exploration atlas for places, events and visits.
-- Verify provider terms, quotas, privacy and user-consent requirements before any API connection.
-- Reuse authorised shared infrastructure; do not provision a new database or paid service.
-- Keep imported data inspectable, exportable and deletable.
-- Do not claim integrations are connected until verified.
-- Update Hyper only in the owner’s authenticated workspace, preserving manual records.
+Continue [PR 1](https://github.com/Jesi-Jemison/elsewhere/pull/1) against current main. Read AGENTS.md, ROADMAP.md, docs/INTEGRATIONS.md and Hyper issue 20. Match repository 1486463179 in the signed-in workspace. Preserve local version 1 recovery. Verify access to Jesicat Platform, Locus and Tempus before enabling sync. Never substitute Quiver. Test an approved Takeout sample, live provider fallback, real devices, screen readers and two accounts. Record evidence in Hyper. Obtain release approval before merging to production, then verify the domain and rollback.

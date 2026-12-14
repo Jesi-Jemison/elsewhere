@@ -1,11 +1,20 @@
 # Changelog
 
+## 14 December 2026
+
+- Use the existing Jesicat Account session for the production atlas and save with owner-scoped revisions.
+- Search the Sydney Locus pilot from Nearby with source attribution and stable place IDs.
+- Remove direct discovery and tile requests to external public services.
+- Add standard Maps launch, directions and parking links.
+
+
 Record meaningful user-visible and operational changes from the first approved product baseline. Keep unreleased work together. Do not copy the repository's full commit history here.
 
 ## [Unreleased]
 
 ### Added
 
+- Local encrypted atlas, visits, dashboard, staged imports, original icon set and preview QA on 12 December 2026.
 - Reusable project documentation and Hyper onboarding process.
 
 ### Changed

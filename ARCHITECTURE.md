@@ -1,20 +1,13 @@
-# Architecture
+# Elsewhere architecture
 
-## Current system
-No product application has been implemented. This repository currently contains the Jesicat project documentation template and project-specific planning.
+The Vite browser app projects a filtered atlas into nine views. Atlas functions handle identity, imports, recurrence, distance and reporting. The vault commits validated encrypted snapshots with revision checks. On the canonical domain, Elsewhere opens the workspace through the existing Hyper-hosted Jesicat Account session. The same-origin device vault remains available for older atlases and local development.
 
-- Application: Not implemented
-- Hosting/deployment: Not selected or verified
-- Data store: Not selected
-- Authentication: Not selected
-- External services: None configured or verified
-- Scheduled work: None configured or verified
+## Shared places and private records
 
-## Discovery constraints (proposed, not running integrations)
-Locus place identity, Tempus time and shared weather are relevant dependencies. Google Places/Maps requires quota, field-mask, attribution and current storage-policy review; no unrestricted content cache or separate Supabase project.
+Locus owns stable shared place UUIDs, source observations and licence. Elsewhere keeps per-user saved entries, ratings, notes, collections, visit history and personal media in an owner-scoped account workspace or an encrypted device vault. A saved entry has its own UUID and carries a Locus reference when selected from the catalogue. Existing manual facts and notes remain editable, and a matched Locus ID opens the saved entry.
 
-## Decisions required before implementation
-Define entities, provenance, ownership, privacy, access roles, retention, export/delete, backup/restore, providers, performance/cost limits and recovery. Reuse suitable authorised shared services where approved. No database migration, paid service or new infrastructure is authorised by this plan.
+The pilot catalogue is a bounded v1 Locus export served by Elsewhere from its own origin. Search and distance filtering operate locally. The map uses the existing Leaflet pins and clusters. Regional MapLibre and PMTiles basemaps require hosting, licence and attribution verification before activation. Google Maps is available via standard outgoing links. No paid discovery or geocoding APIs are used.
 
-## Evidence
-This describes template-only repository state reviewed on 7 December 2026. Replace proposed items with implementation evidence as work proceeds.
+Account workspaces use the existing Jesicat Platform Supabase project. Hyper authorises the Elsewhere production origin and uses the signed-in account token. Row-level policies bind each atlas to its owner, and saves compare revisions to prevent overwriting a newer edit. Account data is managed within Supabase; device vault passphrases and data do not cross origins.
+
+Tempus owns shared time semantics. Local dates and recurrence use Temporal and IANA zones while the shared interface is being verified. See the [data dictionary](docs/DATABASE.md), [provider register](docs/INTEGRATIONS.md) and [execution ledger](docs/EXECUTION_LEDGER.md).

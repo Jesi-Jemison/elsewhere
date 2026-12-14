@@ -1,0 +1,38 @@
+{
+  "places": [
+    {
+      "id": "33dbf54c-ac94-4913-bc6e-1f8b929cb44d",
+      "area": "Sydney NSW",
+      "name": "Museum of Contemporary Art Australia",
+      "licence": "CC0-1.0",
+      "release": "sydney-wikidata-2026-12-14",
+      "category": "Museums and galleries",
+      "latitude": -33.86,
+      "provider": "wikidata",
+      "longitude": 151.208888888889,
+      "sourceUrl": "https://www.wikidata.org/wiki/Wikidata:Licensing",
+      "confidence": null,
+      "externalId": "Q690242",
+      "sourceDate": "2026-12-14",
+      "attribution": "Wikidata contributors"
+    },
+    {
+      "id": "8f4ee644-d96a-4440-95fb-ba6776a0f0de",
+      "area": "Sydney NSW",
+      "name": "Royal Botanic Gardens, Sydney",
+      "licence": "CC0-1.0",
+      "release": "sydney-wikidata-2026-12-14",
+      "category": "Gardens",
+      "latitude": -33.8622194444444,
+      "provider": "wikidata",
+      "longitude": 151.2175,
+      "sourceUrl": "https://www.wikidata.org/wiki/Wikidata:Licensing",
+      "confidence": null,
+      "externalId": "Q54489",
+      "sourceDate": "2026-12-14",
+      "attribution": "Wikidata contributors"
+    }
+  ],
+  "version": 1,
+  "truncated": false
+}

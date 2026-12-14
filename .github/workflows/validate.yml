@@ -17,4 +17,6 @@ jobs:
         with:
           node-version: 22
       - run: node scripts/validate-project.mjs
+      - run: npm ci
       - run: node --test
+

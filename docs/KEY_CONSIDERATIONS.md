@@ -1,9 +1,5 @@
 # Key considerations
 
-Keep only current findings that could prevent a mistake or save useful development time. Add a source, date and next action. Remove a note when it is obsolete or move it to the archive if it is still useful history.
+On 12 December 2026 the Hyper device workspace had zero projects. Do not infer that the account is empty. Reconcile [Hyper issue 20](https://github.com/Jesi-Jemison/hyper/issues/20) with repository 1486463179 before any registration. See [integrations](INTEGRATIONS.md).
 
-| Finding | Why it matters | Source and date | Next action |
-| --- | --- | --- | --- |
-| Hyper registration is not automatic until a real integration test proves it. | A template flag does not create or update an account record. | [Link the test or implementation] | Register the project through the owner process in NEW_PROJECT_SETUP.md. |
-
-Do not store secrets, personal data or private user records here.
+Vercel changes hostnames between previews. Export before moving data between origins. Treat exports as private plaintext. Production requires owner approval. The verified domain returned NOT_FOUND at intake.
