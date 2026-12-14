@@ -74,9 +74,22 @@ try {
     });
     await fill("alt", "Synthetic pixel");
     await click("Save visit");
+    await p.locator("dialog[open]").waitFor({ state: "hidden" });
+    await click("Garden");
+    await click("Record visit");
+    await fill("note", "Return visit");
+    await click("Save visit");
+    await p.locator("dialog[open]").waitFor({ state: "hidden" });
     await click("Map");
     await p.locator(".pin").first().waitFor();
     await click("Dashboard");
+    await p
+      .getByRole("button", { name: "Recorded visits · 2", exact: true })
+      .waitFor();
+    await p
+      .getByRole("button", { name: "Visited places · 1", exact: true })
+      .waitFor();
+    await p.getByText("Saved places visited: 100%.").waitFor();
     await click("Visited entries · 1");
     await click("Garden");
     assert.match(await p.locator("dialog").innerText(), /Summer/);

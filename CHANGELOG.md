@@ -41,3 +41,8 @@ No product release has been approved. The template foundation is not a product v
 - Open Locus source profiles and refine catalogue results by type and distance.
 - Use editable all/any rules, multi-category classification and browsable parent tags.
 - Carry the same filtered entries across atlas views and focus saved pins from their profiles.
+
+## Visit analytics recovery
+
+- Distinguish individual visits from unique visited places and include saved localities in place totals.
+- Record new save dates and show first-visit delay for entries with a known, eligible interval.

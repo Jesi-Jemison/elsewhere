@@ -399,6 +399,12 @@ export function validate(d) {
       throw Error("Invalid entry");
     today(p.zone || zone);
     if (p.start) times(p);
+    if (
+      u.savedOn !== undefined &&
+      (typeof u.savedOn !== "string" ||
+        T.PlainDate.from(u.savedOn).toString() !== u.savedOn)
+    )
+      throw Error("Invalid saved date");
     for (let v of u.visits) {
       if (typeof v.date !== "string" || v.date > today(p.zone || zone))
         throw Error("Invalid visit");
