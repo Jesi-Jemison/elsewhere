@@ -9,13 +9,14 @@
     "browser": "node browser.mjs"
   },
   "dependencies": {
-    "vite": "8.4.2",
-    "leaflet": "1.9.4",
-    "papaparse": "5.7.1",
     "@js-temporal/polyfill": "0.5.1",
+    "fflate": "0.8.2",
     "idb-keyval": "6.3.0",
+    "leaflet": "1.9.4",
+    "leaflet.markercluster": "1.5.3",
+    "papaparse": "5.7.1",
     "playwright": "1.66.0",
     "prettier": "3.10.2",
-    "leaflet.markercluster": "1.5.3"
+    "vite": "8.4.2"
   }
 }

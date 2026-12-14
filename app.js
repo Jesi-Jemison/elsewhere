@@ -5,6 +5,29 @@ import {
   searchCatalogue,
 } from "./providers.js";
 import * as A from "./atlas.js";
+import {
+  collectionDetails,
+  collectionExport,
+  colours,
+  icons,
+  moveCollection,
+  setCollection,
+} from "./collections.js";
+import {
+  loadLocalities,
+  loadOutline,
+  localityEntry,
+  localityMatches,
+  locusSource,
+} from "./locus-geography.js";
+import {
+  calendarFile,
+  mediaManifest,
+  monthEntries,
+  tempusCsv,
+} from "./journeys.js";
+import { sendVisitToBullet, sharedWeather } from "./account.js";
+import { readImport } from "./import-file.js";
 import { unlock } from "./vault.js";
 import { accountSettings, isAccountSite, openAccountAtlas } from "./account.js";
 import L from "leaflet";
@@ -297,6 +320,16 @@ function show(x) {
       link("Open in Google Maps", maps.place) +
       link("Directions", maps.directions) +
       link("Parking", maps.parking) +
+      link("NSW public transport planner", "https://transportnsw.info/trip") +
+      (["Venue", "Event", "Festival"].includes(p.type)
+        ? link(
+            "Music and venue guide",
+            "https://mosh-moth.jesicat.online/#venues",
+          )
+        : "") +
+      (u.plan && vault.account
+        ? btn("Send plan to Bullet", () => bulletVisit(x))
+        : "") +
       "</p>" +
       Object.entries({
         Venue: d.items.find((i) => i.id === p.venue)?.p.name,
@@ -336,11 +369,14 @@ function show(x) {
             "<article>" +
             photo(v) +
             esc(
-              [v.date, v.rating && v.rating + " ★", v.note]
+              [v.date, v.rating && v.rating + " ★", v.note, v.weather]
                 .filter(Boolean)
                 .join(" · "),
             ) +
             btn("Edit visit", () => visit(x, j)) +
+            (vault.account
+              ? btn("Send visit to Bullet", () => bulletVisit(x, j))
+              : "") +
             "</article>",
         )
         .join("") +
@@ -391,6 +427,41 @@ async function image(x, old) {
   img.close();
   return { photo: canvas.toDataURL("image/jpeg", 0.82), alt: x.alt };
 }
+function bulletVisit({ id, p, u }, index) {
+  const visit = index == null ? null : u.visits[index];
+  const date = visit ? visit.date : u.plan;
+  pop(
+    "Send to Bullet",
+    "<p>" +
+      esc(p.name + " · " + date) +
+      "</p>" +
+      field("notes", "Notes to share", "", "area") +
+      (visit?.note
+        ? "<p>Copy private visit notes here if you want to share them.</p>"
+        : ""),
+    async (values) => {
+      const response = await sendVisitToBullet(vault.userId, {
+        id: id + ":" + (visit ? "visit-" + (visit.id ?? index) : "plan"),
+        title: p.name,
+        date,
+        area: p.area || "",
+        zone: p.zone || A.zone,
+        kind: visit ? "visit" : "plan",
+        notes: values.notes,
+      });
+      pop(
+        "Bullet",
+        "<p>" +
+          (response.existing
+            ? "This entry is already in Bullet. Its saved details are unchanged."
+            : "Saved to your Bullet calendar.") +
+          "</p>" +
+          link("Open Bullet", "https://bullet.jesicat.online"),
+      );
+    },
+    "Send to Bullet",
+  );
+}
 function visit({ id, p, u }, j) {
   let v = u.visits[j] || {},
     day = A.today(p.zone);
@@ -405,12 +476,33 @@ function visit({ id, p, u }, j) {
     ) +
       field("rating", "Stars", v.rating, ["1", "2", "3", "4", "5"]) +
       field("note", "Memory", v.note, "area") +
+      field("weather", "Weather notes", v.weather) +
+      (vault.account && A.coords(p.lat, p.lng)
+        ? btn("Check cached weather for this date", async () => {
+            const date = modal.querySelector('[name="date"]').value;
+            const values = await sharedWeather(
+              vault.userId,
+              date,
+              Math.round(+p.lat * 100) / 100,
+              Math.round(+p.lng * 100) / 100,
+            );
+            if (modal.querySelector('[name="date"]')?.value !== date) return;
+            const hint = modal.querySelector(".weather-status");
+            hint.textContent = values.weather
+              ? "Cached observation added to Weather notes."
+              : "No nearby cached observation for this date.";
+            if (values.weather)
+              modal.querySelector('[name="weather"]').value = values.weather;
+          }) + '<p class="weather-status" aria-live="polite"></p>'
+        : "") +
       media(v) +
       field("done", "Clear planned visit", "", ["Yes"]),
     async (x) => {
       let data = {
+        id: v.id ?? (j == null ? A.uid() : String(j)),
         date: x.date,
         rating: x.rating,
+        weather: x.weather,
         note: x.note,
         ...(await image(x, v)),
       };
@@ -439,6 +531,7 @@ function edit(item = A.entry()) {
       "Kind",
       [
         "Place",
+        "Locality",
         "Venue",
         "Experience",
         "Exhibition",
@@ -561,25 +654,77 @@ function edit(item = A.entry()) {
 }
 
 function download(x, name) {
+  downloadFile(JSON.stringify(x), name + ".json", "application/json");
+}
+function downloadFile(content, filename, type) {
   let a = document.createElement("a");
-  a.href = URL.createObjectURL(
-    new Blob([JSON.stringify(x)], { type: "application/json" }),
-  );
-  a.download = name + ".json";
+  a.href = URL.createObjectURL(new Blob([content], { type }));
+  a.download = filename;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
 function files() {
   pop(
     "Import and backup",
-    field("file", "CSV, JSON, GeoJSON, KML or backup", "", "file", "required") +
+    field(
+      "file",
+      "CSV, JSON, GeoJSON, KML, KMZ or backup",
+      "",
+      "file",
+      "required",
+    ) +
       "<p>Backups contain readable private data, including photos. Store securely.</p>" +
       btn("Download full backup", () => download(d, "elsewhere")) +
+      btn("Export private photos for IRL", () =>
+        pop(
+          "Export photos",
+          "<p>This file contains your private photos and their descriptions. Keep it private.</p>",
+          () => {
+            download(mediaManifest(d), "elsewhere-media");
+            modal.close();
+          },
+          "Download photos",
+        ),
+      ) +
       "<h3>Import history</h3>" +
       d.audit.map((a) => "<p>" + esc(a) + "</p>").join(""),
     async ({ file }) => {
       if (file.size > 100000000) throw Error("Use files under 100 MB");
-      let { rows, backup } = A.readFile(await file.text());
+      let { rows, backup, collection } = await readImport(file);
+      if (collection) {
+        const name = collection.lists[0];
+        return pop(
+          "Add collection",
+          "<p>" +
+            esc(name) +
+            " · " +
+            collection.items.length +
+            " entries. Matches keep existing private details and gain this collection.</p>",
+          () =>
+            commit((current) => {
+              if (!current.lists.includes(name))
+                setCollection(
+                  current,
+                  null,
+                  collectionDetails(collection, name),
+                );
+              for (const item of collection.items) {
+                const [match, confidence] = A.duplicate(current.items, item);
+                if (match && confidence === "High")
+                  match.u.lists = [...new Set([...match.u.lists, name])];
+                else {
+                  current.items.push(item);
+                  if (item.u.cat && !current.cats.includes(item.u.cat))
+                    current.cats.push(item.u.cat);
+                }
+              }
+              current.audit.unshift(
+                new Date().toISOString() + " · Imported collection " + name,
+              );
+            }),
+          "Add collection",
+        );
+      }
       if (backup)
         return pop(
           "Replace this atlas?",
@@ -589,7 +734,7 @@ function files() {
               backup.lists.length +
               " collections. Existing local data will be replaced. Back up first.",
           ),
-          () => commit((c) => Object.assign(c, backup)),
+          () => commit((c) => Object.assign(c, { collectionMeta: [] }, backup)),
           "Replace all data",
         );
       if (!rows.length || rows.length > 5000)
@@ -778,6 +923,69 @@ function manage(k, old) {
     });
   }
 }
+function editCollection(old) {
+  const details = collectionDetails(d, old);
+  pop(
+    old ? "Edit collection" : "Create collection",
+    field(
+      "name",
+      "Name",
+      old,
+      "text",
+      'required maxlength="100" pattern="[^,]+"',
+    ) +
+      field(
+        "description",
+        "Description",
+        details.description,
+        "text",
+        'maxlength="280"',
+      ) +
+      field(
+        "colour",
+        "Colour",
+        details.colour,
+        Object.keys(colours),
+        "required",
+      ) +
+      field("icon", "Icon", details.icon, Object.keys(icons), "required") +
+      field(
+        "favourite",
+        "Favourite",
+        "",
+        "checkbox",
+        details.favourite ? "checked" : "",
+      ) +
+      (old
+        ? btn("Remove collection", () => {
+            if (!confirm("Remove this collection from all entries?")) return;
+            return commit((c) => {
+              c.lists = c.lists.filter((name) => name !== old);
+              c.collectionMeta = c.collectionMeta?.filter(
+                (entry) => entry.name !== old,
+              );
+              for (const { u } of c.items)
+                u.lists = u.lists.filter((name) => name !== old);
+              c.smart = c.smart.filter((saved) => saved.f.list !== old);
+              if (f.list === old) delete f.list;
+            });
+          })
+        : ""),
+    (values) => {
+      const name = values.name.trim();
+      if (!name) throw Error("Enter a collection name.");
+      return commit((c) => {
+        setCollection(c, old, {
+          ...values,
+          name,
+          favourite: Object.hasOwn(values, "favourite"),
+        });
+        if (old && f.list === old) f.list = name;
+      });
+    },
+    "Save collection",
+  );
+}
 function collections(rows) {
   return (
     "<h2>Saved searches</h2>" +
@@ -794,15 +1002,28 @@ function collections(rows) {
           "<h2>" +
           (k === "cats" ? "Categories" : "Collections") +
           "</h2>" +
-          btn("Create", () => manage(k), "primary") +
+          btn(
+            "Create",
+            () => (k === "lists" ? editCollection() : manage(k)),
+            "primary",
+          ) +
           grid(
             d[k]
-              .map((t) => {
+              .map((t, index) => {
+                const meta = k === "lists" ? collectionDetails(d, t) : null;
+                const badge = meta
+                  ? '<span aria-hidden="true" style="color:' +
+                    colours[meta.colour] +
+                    '">' +
+                    icons[meta.icon] +
+                    "</span> "
+                  : "";
                 let a = rows.filter((x) =>
                   k === "cats" ? x.u.cat === t : x.u.lists.includes(t),
                 );
                 return (
                   "<article>" +
+                  badge +
                   btn(
                     t,
                     () => browse({ ...f, [k === "cats" ? "cat" : "list"]: t }),
@@ -813,7 +1034,31 @@ function collections(rows) {
                   " / " +
                   a.length +
                   " visited</p>" +
-                  btn("Manage " + t, () => manage(k, t)) +
+                  (meta?.favourite ? "<small>Favourite</small>" : "") +
+                  (meta?.description
+                    ? "<p>" + esc(meta.description) + "</p>"
+                    : "") +
+                  btn("Manage " + t, () =>
+                    meta ? editCollection(t) : manage(k, t),
+                  ) +
+                  (meta
+                    ? btn("Export " + t, () =>
+                        download(
+                          collectionExport(d, t),
+                          t.replace(/[^\p{L}0-9_-]+/gu, "-"),
+                        ),
+                      )
+                    : "") +
+                  (meta && index > 0
+                    ? btn("Move " + t + " up", () =>
+                        commit((c) => moveCollection(c, t, -1)),
+                      )
+                    : "") +
+                  (meta && index < d.lists.length - 1
+                    ? btn("Move " + t + " down", () =>
+                        commit((c) => moveCollection(c, t, 1)),
+                      )
+                    : "") +
                   "</article>"
                 );
               })
@@ -906,25 +1151,42 @@ function dashboard(rows) {
   );
 }
 function calendar(rows) {
-  let events = [];
-  for (let x of rows) {
-    let add = (day, type) => {
-      if (day?.startsWith(month)) events.push([day, type, x]);
-    };
-    add(x.u.plan, "Plan");
-    x.u.visits.forEach((v) => add(v.date, "Visited"));
-    for (let t of A.times(x.p, month + "-01", 32))
-      add(t.slice(0, 10), t.slice(11, 16) + " " + x.p.zone);
-  }
+  const events = monthEntries(rows, month);
   return (
     field("month", "Month", month, "month") +
+    (events.length
+      ? btn("Download calendar", () =>
+          downloadFile(
+            calendarFile(events),
+            "elsewhere-" + month + ".ics",
+            "text/calendar",
+          ),
+        ) +
+        btn("Export dates for Tempus", () =>
+          downloadFile(
+            tempusCsv(events),
+            "elsewhere-dates-" + month + ".csv",
+            "text/csv",
+          ),
+        )
+      : "") +
+    link("Open Tempus", "https://tempus.jesicat.online") +
     (events
-      .sort((a, b) => a[0].localeCompare(b[0]))
       .map(
-        ([day, t, x]) =>
+        (event) =>
           "<article>" +
-          esc(day + " · " + t) +
-          btn(x.p.name, () => show(x), "name") +
+          esc(
+            event.date +
+              " · " +
+              (event.start
+                ? event.start.slice(11, 16) + " " + event.zone
+                : event.kind),
+          ) +
+          btn(
+            event.title,
+            () => show(rows.find((row) => event.entryId === row.id)),
+            "name",
+          ) +
           "</article>",
       )
       .join("") || "<p>No dates this month.</p>")
@@ -937,6 +1199,24 @@ function drawMap(rows) {
     zoomAnimation: false,
     fadeAnimation: false,
   }).setView(origin.length ? origin : [-33.87, 151.21], 11);
+  const currentMap = map;
+  loadOutline()
+    .then((outline) => {
+      if (map !== currentMap) return;
+      L.geoJSON(outline, {
+        interactive: false,
+        style: {
+          color: "#527f76",
+          weight: 1,
+          fillColor: "#d4e9de",
+          fillOpacity: 0.38,
+        },
+      }).addTo(currentMap);
+      currentMap.attributionControl.addAttribution(
+        '<a href="' + locusSource + '">Locus / ABS CC BY 4.0</a>',
+      );
+    })
+    .catch(() => {});
   let markers = L.markerClusterGroup({ animate: false }),
     points = [];
   for (let x of rows)
@@ -1031,16 +1311,28 @@ function render() {
   update();
 }
 let catalogue;
+let localities;
 async function discover() {
   pop("Searching Locus", "Loading regional places…");
   const dialogForm = modal.firstChild;
   try {
-    catalogue ??= await loadCatalogue();
-    const places = searchCatalogue(catalogue, { centre: origin, query: f.q });
+    await Promise.all([
+      catalogue ? null : loadCatalogue().then((value) => (catalogue = value)),
+      localities
+        ? null
+        : loadLocalities().then((value) => (localities = value)),
+    ]);
+    const criteria = { centre: origin, query: f.q };
+    const places = searchCatalogue(catalogue, criteria);
+    const regions = localityMatches(localities, {
+      ...criteria,
+      ...(f.radius ? { radius: +f.radius } : {}),
+    });
     if (!modal.open || modal.firstChild !== dialogForm) return;
     pop(
       "Locus places",
-      "<p>Coverage is limited to the published regional catalogue. Review the source before saving.</p>" +
+      "<p>Browse venues and NSW localities from Locus. Locality pins mark a representative point.</p>" +
+        "<h3>Venues and destinations</h3>" +
         (catalogue.truncated
           ? "<p>This catalogue contains a subset of the region.</p>"
           : "") +
@@ -1058,7 +1350,25 @@ async function discover() {
               "</article>"
             );
           })
-          .join("") || "<p>No catalogue places match.</p>"),
+          .join("") || "<p>No catalogue places match.</p>") +
+        "<h3>NSW localities</h3>" +
+        (regions
+          .map((region) => {
+            const item = localityEntry(region);
+            const [saved, confidence] = A.duplicate(d.items, item);
+            return (
+              "<article>" +
+              btn(region.name + " · NSW", () =>
+                saved && confidence === "High" ? show(saved) : edit(item),
+              ) +
+              (origin.length
+                ? " <small>" + region.km.toFixed(1) + " km</small>"
+                : "") +
+              "</article>"
+            );
+          })
+          .join("") || "<p>No localities match.</p>") +
+        link("Locus geography and source notices", locusSource),
     );
   } catch {
     if (modal.open && modal.firstChild === dialogForm)
@@ -1200,7 +1510,7 @@ function results() {
   if (view === "Nearby")
     content =
       btn(
-        origin.length ? "Search Locus within 2 km" : "Search Locus places",
+        origin.length ? "Search nearby in Locus" : "Search Locus places",
         discover,
         "primary",
       ) +
@@ -1216,6 +1526,14 @@ function results() {
       rows.filter((x) => !A.coords(x.p.lat, x.p.lng)).length +
       ' without coordinates.</p><div id="map"></div>' +
       btn("Enter pin coordinates", () => edit(A.entry({ lat: "" }))) +
+      btn("Browse around map centre", () => {
+        if (!map) return;
+        const centre = map.getCenter();
+        origin = [centre.lat, centre.lng];
+        view = "Nearby";
+        render();
+        return discover();
+      }) +
       content;
   let special = {
     Calendar: calendar,

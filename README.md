@@ -8,7 +8,7 @@ Open [Elsewhere](https://elsewhere.jesicat.online) while signed into [Jesicat Ac
 
 Account records sync to an owner-scoped workspace on Jesicat Platform. Use Import / backup to export the atlas or import a backup from an earlier device atlas. Device atlases still work on their original browser and hostname. Backup files contain readable private data, including photos. A restore replaces the atlas after confirmation. The current account sync limit is 3 MB.
 
-Use Nearby to search the regional Locus catalogue on your device. The map shows local pins and clusters.
+Use Nearby to search Locus's 4,554 NSW localities and the separate curated venue catalogue. The map shows a Locus NSW outline, local pins and clusters. Use Collections to organise, favourite, reorder and export a collection. Calendar can export ICS or a CSV for Tempus.
 
 ## Run
 

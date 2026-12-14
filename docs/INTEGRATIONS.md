@@ -1,17 +1,15 @@
-# Integration and source register
+# Integrations
 
-Updated 14 December 2026. [Hyper #20](https://github.com/Jesi-Jemison/hyper/issues/20) tracks the project. Additional recurring API budget is AUD $0.
-
-| Source | Use and controls |
+| Connection | Behaviour and boundary |
 | --- | --- |
-| Google Takeout | CSV title, notes, tags and URL, plus Saved Places GeoJSON points. Use local import preview and match review. Extract archives first. Synthetic Takeout fixtures verified; owner sample not reviewed. |
-| [Google Maps URLs](https://developers.google.com/maps/documentation/urls/get-started) | User-supplied links and place IDs, Maps launch, directions and nearby parking links. Browser opens Google only after an explicit click. |
-| [Locus](https://github.com/Jesi-Jemison/locus) | Stable Locus UUID and source metadata saved on deliberate selection. v1 snapshot contains two regional Wikidata CC0 facts. Data refresh happens in Locus; Elsewhere searches locally. |
-| [Wikidata](https://www.wikidata.org/wiki/Wikidata:Licensing) | Structured CC0 facts, reviewed names and coordinates, with QIDs and source date. Direct queries removed. |
-| Overture, OSM and NSW open datasets | Evaluate release-level rights and filter Greater Sydney or NSW in Locus. Record source, licence, attribution and date. No unrestricted use of public OSM tile/geocoding servers. |
-| MapLibre/PMTiles | Candidate for an optional region-limited basemap. Require licensed data and styling, visible attribution, tested range/egress and verified zero additional recurring spend. |
-| Tempus | Local IANA and Temporal support; shared contracts need verification. |
-| Go Anywhere, Walk Your World, Host, Mosh Moth, IRL and Bullet | Locus references can provide shared place identity. Existing reference export is deliberate; authenticated integration remains open. |
-| Weather, transport and events | Keep sources optional until permissions, rights, cost and shared contracts are verified. Mosh Moth owns canonical live music events. |
+| Jesicat Account | Existing Hyper session opens the owner-scoped Elsewhere workspace. Device vaults remain available. |
+| Locus | [Existing NSW geography and curated places](LOCUS-NSW.md) drive regional discovery and the map without external place or tile calls. |
+| Google Maps and Takeout | User-supplied URLs, standard Maps launch and directions links, and local CSV, JSON, GeoJSON, KML and bounded KMZ import. |
+| Tempus | Export visible calendar dates as ISO civil-date CSV for Tempus Join. ICS export carries dated visits, plans and expanded event occurrences. No private notes leave the atlas in these exports. Tempus is static and has no shared event-write API. |
+| Shared weather | A signed-in user can look up historical daily cache observations within 25 km of a rounded pin. Only the existing In Stereo shared cache is read. Missing coverage is reported. This is not a forecast. The visit saves weather text only if the user saves the form. |
+| Transport NSW | The official trip planner opens after a click. Google directions and parking remain available as external links. |
+| Mosh Moth | The venue guide opens from eligible atlas entries. Music event discovery and ticket data remain in Mosh Moth. |
+| Bullet | Explicit plan or visit handoff goes through the existing Hyper account connection. Enable Bullet journal sync in Hyper first. The user selects the notes to send. Repeating a transfer preserves the saved Bullet entry and any manual edits. |
+| IRL | A deliberate portable private photo export includes source IDs, dates and image descriptions. The IRL repo has no live private media import endpoint. The file stays under the user's control. |
 
-Jesicat Platform is the shared database. Elsewhere uses the existing Hyper sign-in session from the production domain. Its owner-scoped account workspace is separate from the catalogue. Existing device atlases may be exported and restored into the account workspace.
+There are no new API keys, shared personal records in Locus, paid providers or recurring jobs. The weather lookup and Bullet handoff are limited to the Elsewhere production origin and the active Jesicat Account.
