@@ -1,12 +1,12 @@
-# Elsewhere roadmap
+# Elsewhere rollout
 
-[Hyper scope](https://github.com/Jesi-Jemison/hyper/blob/main/docs/ELSEWHERE_SCOPE.md) owns portfolio priorities. See the [execution ledger](docs/EXECUTION_LEDGER.md) for release evidence and assignments.
+[Execution ledger](docs/EXECUTION_LEDGER.md) · [Hyper checkpoint](https://github.com/Jesi-Jemison/hyper/issues/20)
 
-| Phase | Status | Acceptance |
-| --- | --- | --- |
-| Personal atlas | Account workspace implemented | Uses the same Jesicat Account session. Keep capture, collection membership, intake, edits, export and restore. |
-| Discovery and maps | Sydney pilot | Use Locus UUIDs and provenance. Refresh filtered Greater Sydney/NSW datasets with reviewed redistribution rights. Verify basemap attribution and egress before enabling. |
-| Events, visits and integrations | Partly implemented | Keep independent visit and event occurrences and documented local metrics. Verify shared Tempus, weather, transport, IRL, Mosh Moth and Bullet contracts. |
-| Release | Open | Publish on the existing Vercel app. Confirm the production domain, account entry, catalogue and rollback path. |
+| Scope | Rollout evidence |
+| --- | --- |
+| Personal atlas | Shared Jesicat account, manual capture, private visits and notes, file import preview, backup and restore, collection descriptions, colours, icons, favourites, ordering and portable collection exports. Representative Takeout and KMZ files are supported. |
+| Locus geography | Elsewhere uses Locus's existing NSW locality and boundary data. Search 4,554 locality records by name, postcode or near a pin. Localities and the curated venue catalogue retain separate identities. The regional outline renders without a tile service. |
+| Calendar and shared apps | Calendar ICS and Tempus CSV export, historical weather lookup through the shared cache, consent-gated Bullet visit transfer, NSW transport and Mosh Moth handoffs, and private media export. |
+| Remaining verification and dependencies | Owner archive acceptance and real signed-in two-account save/restore were deferred. The IRL private media import contract is still pending. Tempus has no shared calendar event store. No live weather forecast, live transport routing or external venue expansion is included. |
 
-Additional recurring API expenditure target is AUD $0. Google compatibility uses Takeout and standard Maps links.
+Additional recurring API cost target is AUD $0. Geography comes from Locus. Private search, notes and visits stay in the owning app.

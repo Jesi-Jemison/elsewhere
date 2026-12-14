@@ -17,7 +17,7 @@ export function mapLink(value) {
 }
 
 export function mapsUrls(place) {
-  const coordinate = coords(place.lat, place.lng);
+  const coordinate = place.type !== "Locality" && coords(place.lat, place.lng);
   const address = [place.name, place.area].filter(Boolean).join(" ");
   const target = coordinate ? [place.lat, place.lng].join(",") : address;
   if (!target) return {};

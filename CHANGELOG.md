@@ -1,5 +1,12 @@
 # Changelog
 
+## Rollout completion
+
+- Finish collection customisation, ordering and portable export and import. Add bounded KMZ intake.
+- Use the existing Locus NSW geographic dataset for locality search and the NSW vector outline.
+- Add calendar and Tempus exports, permissioned Bullet visit handoff, shared daily weather lookup and private media export.
+
+
 ## 14 December 2026
 
 - Use the existing Jesicat Account session for the production atlas and save with owner-scoped revisions.

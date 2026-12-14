@@ -1,4 +1,5 @@
 import Papa from "papaparse";
+import { validCollectionDetails } from "./collections.js";
 import { Temporal as T } from "@js-temporal/polyfill";
 export const uid = () => crypto.randomUUID(),
   zone = "Australia/Sydney",
@@ -17,6 +18,7 @@ export const blank = () => ({
     "Restaurant,Café,Bar,Architecture,Heritage,Museum,Gallery,Park,Garden,Nature,Scenic,Walk,Culture,Market,Event,Festival,Unusual,Day trip",
   ),
   lists: [],
+  collectionMeta: [],
   smart: [],
   audit: [],
 });
@@ -175,6 +177,17 @@ export function readFile(s) {
   }
   if (/^[{[]/.test(s)) {
     const data = JSON.parse(s);
+    if (data?.format === "elsewhere-collection-v1") {
+      const collection = validate(data.data);
+      if (
+        collection.lists.length !== 1 ||
+        collection.items.some(
+          ({ u }) => u.lists.length !== 1 || u.lists[0] !== collection.lists[0],
+        )
+      )
+        throw Error("Invalid collection export");
+      return { collection };
+    }
     if (data?.version === 1) {
       validate(data);
       return { backup: data };
@@ -316,7 +329,9 @@ export function validate(d) {
     !["items", "cats", "lists", "smart", "audit"].every((k) =>
       Array.isArray(d[k]),
     ) ||
-    new Set(d.items.map((x) => x.id)).size !== d.items.length
+    new Set(d.items.map((x) => x.id)).size !== d.items.length ||
+    (d.collectionMeta !== undefined &&
+      !validCollectionDetails(d.collectionMeta, d.lists))
   )
     throw Error("Invalid backup");
   if (

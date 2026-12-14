@@ -147,3 +147,102 @@ test("invalid backups cannot replace records", () => {
   assert.throws(() => a.validate({ ...a.blank(), items: [{}] }));
   assert.throws(() => a.validate({ ...a.blank(), smart: [null] }));
 });
+
+test("collection metadata, manual order and portable export preserve existing memberships", async () => {
+  const { collectionDetails, collectionExport, moveCollection, setCollection } =
+    await import("./collections.js");
+  const atlas = a.blank();
+  atlas.lists = ["Trips", "Walks"];
+  atlas.items = [
+    a.entry(
+      { name: "Harbour" },
+      { lists: ["Trips", "Walks"], note: "Keep me" },
+    ),
+  ];
+  delete atlas.collectionMeta;
+  a.validate(atlas);
+  setCollection(atlas, "Trips", {
+    name: "Sydney",
+    description: "Day ideas",
+    colour: "Teal",
+    icon: "Map",
+    favourite: true,
+  });
+  moveCollection(atlas, "Sydney", 1);
+  assert.deepEqual(atlas.lists, ["Walks", "Sydney"]);
+  assert.deepEqual(atlas.items[0].u.lists, ["Sydney", "Walks"]);
+  const restored = a.readFile(
+    JSON.stringify(collectionExport(atlas, "Sydney")),
+  ).collection;
+  assert.deepEqual(restored.items[0].u.lists, ["Sydney"]);
+  assert.equal(restored.items[0].u.note, "Keep me");
+  assert.equal(collectionDetails(restored, "Sydney").description, "Day ideas");
+  a.validate(atlas);
+});
+
+test("KMZ requires a bounded archive containing KML", async () => {
+  const { readKmz } = await import("./import-file.js");
+  const { zipSync, strToU8 } = await import("fflate");
+  assert.throws(
+    () => readKmz(zipSync({ "readme.txt": strToU8("readme") })),
+    /no KML/,
+  );
+  const entries = Object.fromEntries(
+    Array.from({ length: 9 }, (_, i) => [i + ".kml", strToU8("<kml/>")]),
+  );
+  assert.throws(() => readKmz(zipSync(entries)), /up to eight/);
+});
+
+test("NSW geography comes from Locus with stable locality keys", async () => {
+  const { localityEntry, localityMatches, loadLocalities } =
+    await import("./locus-geography.js");
+  const snapshot = JSON.parse(
+    await readFile(new URL("./public/locus-nsw.json", import.meta.url), "utf8"),
+  );
+  const catalogue = await loadLocalities(async (path, options) => {
+    assert.equal(path, "/locus-nsw.json");
+    assert.equal(options.credentials, "omit");
+    return { ok: true, json: async () => snapshot };
+  });
+  assert.equal(catalogue.localities.length, 4554);
+  const matched = localityMatches(catalogue, { query: "Villawood" });
+  assert.ok(matched.some((x) => x.name === "Villawood"));
+  const saved = localityEntry(matched.find((x) => x.name === "Villawood"));
+  assert.match(JSON.parse(saved.p.ids).locusSal, /^ASGS-2026:1\d{4}$/);
+  assert.equal(
+    new URL(mapsUrls(saved.p).directions).searchParams.get("destination"),
+    "Villawood NSW",
+  );
+});
+
+test("journey exports keep civil dates and use UTC for timed occurrences", async () => {
+  const { calendarFile, monthEntries, tempusCsv, mediaManifest } =
+    await import("./journeys.js");
+  const place = a.entry(
+    {
+      name: "Café, Sydney",
+      start: "2026-12-15T09:00",
+      minutes: "60",
+      zone: "Australia/Sydney",
+    },
+    {
+      plan: "2026-12-16",
+      visits: [
+        {
+          date: "2026-12-14",
+          note: "private",
+          photo: "data:image/png;base64,AAAA",
+          alt: "View",
+        },
+      ],
+    },
+  );
+  const events = monthEntries([place], "2026-12");
+  assert.equal(events.length, 3);
+  const ics = calendarFile(events, T.Instant.from("2026-12-12T00:00:00Z"));
+  assert.match(ics, /DTSTART:20261214T220000Z\r\n/);
+  assert.match(ics, /DTSTART;VALUE=DATE:20261216\r\n/);
+  assert.match(ics, /Café\\, Sydney/);
+  assert.doesNotMatch(tempusCsv(events), /private/);
+  assert.equal(mediaManifest({ items: [place] }).items[0].description, "View");
+});

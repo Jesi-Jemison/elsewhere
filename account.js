@@ -19,6 +19,11 @@ async function workspace(body) {
   return value;
 }
 
+export const sendVisitToBullet = (userId, item) =>
+  workspace({ action: "bullet-visit", userId, item });
+export const sharedWeather = (userId, date, latitude, longitude) =>
+  workspace({ action: "weather-history", userId, date, latitude, longitude });
+
 export async function openAccountAtlas() {
   const account = await workspace();
   if (!account) return null;
@@ -28,6 +33,7 @@ export async function openAccountAtlas() {
   let revision = account.revision;
   return {
     account: true,
+    userId: account.userId,
     data: account.data === null ? blank() : validate(account.data),
     async save(data) {
       const saved = await workspace({ userId: account.userId, revision, data });

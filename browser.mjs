@@ -1,5 +1,7 @@
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { strToU8, zipSync } from "fflate";
 const b = await chromium.launch({
   executablePath: process.env.CHROMIUM_PATH || undefined,
   channel: process.env.CI || process.env.CHROMIUM_PATH ? undefined : "chrome",
@@ -79,6 +81,25 @@ try {
     await click("Close");
     await click("Reset");
     await click("Collections");
+    await click("Manage Walks");
+    await fill("description", "Harbour walks");
+    await p.locator('[name="colour"]').selectOption("Teal");
+    await p.locator('[name="icon"]').selectOption("Walk");
+    await p.locator('[name="favourite"]').check();
+    await click("Save collection");
+    await p.getByText("Harbour walks", { exact: true }).waitFor();
+    await click("Move Walks down");
+    const ordered = await p
+      .locator("#results article button.name")
+      .allTextContents();
+    assert.deepEqual(ordered.slice(0, 2), ["Trips", "Walks"]);
+    const exported = p.waitForEvent("download");
+    await click("Export Walks");
+    const collectionFile = JSON.parse(
+      await readFile(await (await exported).path(), "utf8"),
+    );
+    assert.equal(collectionFile.data.collectionMeta[0].favourite, true);
+    assert.deepEqual(collectionFile.data.items[0].u.lists, ["Walks"]);
     await click("Walks");
     await click("Save search");
     await fill("name", "Saved walk");
@@ -104,10 +125,14 @@ try {
     }
     await click("Import / backup");
     await p.locator("input[type=file]").setInputFiles({
-      name: "Walking pins.kml",
-      mimeType: "application/vnd.google-earth.kml+xml",
+      name: "Walking pins.kmz",
+      mimeType: "application/vnd.google-earth.kmz",
       buffer: Buffer.from(
-        '<kml xmlns="http://www.opengis.net/kml/2.2"><Document><Placemark><name>Lookout</name><Point><coordinates>151.12,-33.94,0</coordinates></Point></Placemark></Document></kml>',
+        zipSync({
+          "doc.kml": strToU8(
+            '<kml xmlns="http://www.opengis.net/kml/2.2"><Document><Placemark><name>Lookout</name><Point><coordinates>151.12,-33.94,0</coordinates></Point></Placemark></Document></kml>',
+          ),
+        }),
       ),
     });
     await click("Read file");
@@ -135,6 +160,9 @@ try {
     await click("Nearby");
     const search = p.getByRole("button", { name: /^Search Locus/ });
     await search.click();
+    await p
+      .getByRole("heading", { name: "NSW localities", exact: true })
+      .waitFor();
     const gallery = "Museum of Contemporary Art Australia";
     await p
       .getByRole("dialog")
