@@ -31,3 +31,10 @@ Manifest validator, 24 Node tests and Vite production build passed. Chromium at 
 | Visits and integrations | 14 Dec, 15:53:29 AEDT |
 | Release verification | 14 Dec, 16:53:29 AEDT |
 | Recovery | 14 Dec, 19:53:29 AEDT |
+
+## Release checkpoint
+
+- [Verified Elsewhere implementation 024b403](https://github.com/Jesi-Jemison/elsewhere/commit/024b40318f6fd9ab1f934c4d30f0d11a661a95dc) passed GitHub Atlas and validation checks. Vercel reported READY for the [matching protected preview](https://elsewhere-9d9o22mfl-jesicat.vercel.app). Its hosted HTML, catalogue, JS and CSS returned HTTP 200. Browser scenarios ran against the compiled build. The production domain returned HTTP 404.
+- [Locus PR #4](https://github.com/Jesi-Jemison/locus/pull/4) merged as `4644710`. Vercel reported a READY Locus production deployment at that revision.
+- [Hyper PR #30](https://github.com/Jesi-Jemison/hyper/pull/30) merged as `41b36db`. [Hyper issue #20](https://github.com/Jesi-Jemison/hyper/issues/20) records the sprint and [the master asset register](https://github.com/Jesi-Jemison/hyper/blob/main/docs/assets/MASTER_ASSET_REGISTER.md) records the pilot data and original icon source.
+- Shared sign-in and two-account acceptance are required before production promotion of Elsewhere. The next run can implement the existing Platform account/backup pattern without Google or provider credentials. When ready for the owner account smoke, use an authorised test session and a distinct second test account.
