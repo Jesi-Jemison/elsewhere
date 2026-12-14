@@ -1,3 +1,4 @@
+import { visitMetrics } from "./visit-metrics.js";
 import {
   renameRuleValue,
   ruleFields,
@@ -678,6 +679,7 @@ function edit(item = A.entry()) {
         return;
       await commit((c) => {
         let j = c.items.findIndex((i) => i.id === id);
+        if (j < 0) updated.u.savedOn = A.today(facts.zone);
         c.items[j < 0 ? c.items.length : j] = updated;
         c.cats = [...new Set([...c.cats, ...A.categoriesOf(updated.u)])];
         c.lists = [...new Set([...c.lists, ...updated.u.lists])];
@@ -882,6 +884,7 @@ function preview(stage, list) {
           } else {
             x.p.ids ||= mapLink(x.p.link).ids || "";
             x.evidence = A.evidence(x.p, {}, "Import from " + list);
+            x.u.savedOn = A.today(x.p.zone);
             c.items.push(x);
             added++;
           }
@@ -1258,11 +1261,9 @@ function dashboard(rows) {
       "metric",
     );
   }
-  let locations = rows.filter((x) => ["Place", "Venue"].includes(x.p.type));
-  let visited = rows.filter((x) => x.u.visits.length),
-    visits = visited.flatMap((x) =>
-      x.u.visits.map((v) => ({ ...v, id: x.id })),
-    );
+  const { places, visitedPlaces, visits, rate, averageDays, timedPlaces } =
+    visitMetrics(rows);
+  const visited = rows.filter((x) => x.u.visits.length);
   function section(title, a, key) {
     return (
       "<h3>" +
@@ -1280,17 +1281,12 @@ function dashboard(rows) {
   }
   return (
     grid(
-      drill(
-        "Saved places",
-        rows.filter((x) => ["Place", "Venue"].includes(x.p.type)),
-      ) +
-        drill(
-          "Visited places",
-          locations.filter((x) => x.u.visits.length),
-        ) +
+      drill("Saved places", places) +
+        drill("Visited places", visitedPlaces) +
+        drill("Recorded visits", visits) +
         drill(
           "Unvisited places",
-          locations.filter((x) => !x.u.visits.length),
+          places.filter((x) => !x.u.visits.length),
         ) +
         drill("Visited entries", visited) +
         drill(
@@ -1306,6 +1302,14 @@ function dashboard(rows) {
           rows.filter((x) => x.up),
         ),
     ) +
+    (rate === null ? "" : "<p>Saved places visited: " + rate + "%.</p>") +
+    (averageDays === null
+      ? ""
+      : "<p>Average time from save to first visit: " +
+        Number(averageDays.toFixed(1)) +
+        " days across " +
+        timedPlaces +
+        " saved places.</p>") +
     section("Visits by year", visits, (v) => v.date.slice(0, 4)) +
     section("Visits by month", visits, (v) => v.date.slice(0, 7)) +
     section("Saved by area", rows, (x) => x.p.area) +

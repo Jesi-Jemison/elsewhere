@@ -290,3 +290,42 @@ test("smart collections combine multiple categories, parent tags and live visit 
     }),
   );
 });
+
+test("visit metrics reconcile localities, repeat visits and known first-visit intervals", async () => {
+  const { visitMetrics } = await import("./visit-metrics.js");
+  const entries = [
+    a.entry(
+      { name: "Villawood", type: "Locality" },
+      {
+        savedOn: "2026-12-01",
+        visits: [{ date: "2026-12-07" }, { date: "2026-12-04" }],
+      },
+    ),
+    a.entry({ name: "Old place" }, { visits: [{ date: "2026-12-03" }] }),
+    a.entry({ name: "Saved venue", type: "Venue" }),
+    a.entry(
+      { name: "Show", type: "Event" },
+      { visits: [{ date: "2026-12-02" }] },
+    ),
+    a.entry(
+      { name: "Imported history" },
+      { savedOn: "2026-12-10", visits: [{ date: "2026-12-01" }] },
+    ),
+  ];
+  a.validate({ ...a.blank(), items: entries });
+  const result = visitMetrics(entries);
+  assert.equal(result.places.length, 4);
+  assert.equal(result.visitedPlaces.length, 3);
+  assert.equal(result.visits.length, 5);
+  assert.equal(result.rate, 75);
+  assert.equal(result.averageDays, 3);
+  assert.equal(result.timedPlaces, 1);
+  assert.equal(visitMetrics([]).averageDays, null);
+  assert.equal(visitMetrics([]).rate, null);
+  assert.throws(() =>
+    a.validate({
+      ...a.blank(),
+      items: [a.entry({ name: "Bad" }, { savedOn: "2026-02-30" })],
+    }),
+  );
+});
