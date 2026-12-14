@@ -1,3 +1,4 @@
+import { renameRuleValue } from "./smart-collections.js";
 export const colours = {
   Slate: "#73849b",
   Teal: "#42958d",
@@ -60,7 +61,7 @@ export function setCollection(atlas, old, details) {
     for (const { u } of atlas.items)
       u.lists = u.lists.map((name) => (name === old ? details.name : name));
     for (const saved of atlas.smart)
-      if (saved.f.list === old) saved.f.list = details.name;
+      renameRuleValue(saved, "list", old, details.name);
   }
 }
 
@@ -86,7 +87,13 @@ export function collectionExport(atlas, name) {
     data: {
       version: 1,
       items,
-      cats: [...new Set(items.map(({ u }) => u.cat).filter(Boolean))],
+      cats: [
+        ...new Set(
+          items
+            .flatMap(({ u }) => [u.cat, ...(u.categories ?? [])])
+            .filter(Boolean),
+        ),
+      ],
       lists: [name],
       collectionMeta: [collectionDetails(atlas, name)],
       smart: [],

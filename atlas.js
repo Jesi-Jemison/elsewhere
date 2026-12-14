@@ -1,3 +1,4 @@
+import { validRules } from "./smart-collections.js";
 import Papa from "papaparse";
 import { validCollectionDetails } from "./collections.js";
 import { Temporal as T } from "@js-temporal/polyfill";
@@ -116,14 +117,36 @@ export function row(x, origin = [], now = T.Now.instant()) {
     availability: (recent && p.availability) || "Unknown",
   };
 }
+export const categoriesOf = (u) => [
+  ...new Set([u.cat, ...(u.categories ?? [])].filter(Boolean)),
+];
+
+export function taggedPaths(tags) {
+  return [
+    ...new Set(
+      tags.flatMap((tag) =>
+        tag.split("/").map((_, i, parts) => parts.slice(0, i + 1).join("/")),
+      ),
+    ),
+  ].sort();
+}
+
+export function matchesSmart(row, search) {
+  if (!search?.rules?.length) return true;
+  const test = ({ field, value }) => match(row, { [field]: value });
+  return search.mode === "any"
+    ? search.rules.some(test)
+    : search.rules.every(test);
+}
+
 export function match({ p, u, status, km, up, availability }, f) {
   return (
     (!f.q ||
-      [p.name, p.area, p.type, u.note, u.source, ...u.tags]
+      [p.name, p.area, p.type, u.note, u.source, ...categoriesOf(u), ...u.tags]
         .join(" ")
         .toLowerCase()
         .includes(f.q.toLowerCase())) &&
-    (!f.cat || u.cat === f.cat) &&
+    (!f.cat || categoriesOf(u).includes(f.cat)) &&
     (!f.list || u.lists.includes(f.list)) &&
     (!f.tag || u.tags.some((t) => t === f.tag || t.startsWith(f.tag + "/"))) &&
     (!f.status ||
@@ -339,6 +362,8 @@ export function validate(d) {
     d.smart.some(
       (s) =>
         typeof s?.name !== "string" ||
+        (s.mode !== undefined && !["all", "any"].includes(s.mode)) ||
+        (s.rules !== undefined && !validRules(s.rules)) ||
         !s.f ||
         Object.values(s.f).some(
           (v) => typeof v !== "string" && v !== undefined,
@@ -350,12 +375,15 @@ export function validate(d) {
     if (
       !Array.isArray(u.lists) ||
       !Array.isArray(u.tags) ||
+      (u.categories !== undefined &&
+        (!Array.isArray(u.categories) ||
+          u.categories.some((name) => typeof name !== "string"))) ||
       Object.values(p).some(
         (v) => v != null && !["number", "string"].includes(typeof v),
       ) ||
       Object.entries(u).some(
         ([k, v]) =>
-          !["tags", "lists", "visits"].includes(k) &&
+          !["tags", "lists", "visits", "categories"].includes(k) &&
           v != null &&
           !["boolean", "string"].includes(typeof v),
       )

@@ -35,3 +35,9 @@ Record meaningful user-visible and operational changes from the first approved p
 ## Releases
 
 No product release has been approved. The template foundation is not a product version.
+
+## Phase 2 discovery and smart collections
+
+- Open Locus source profiles and refine catalogue results by type and distance.
+- Use editable all/any rules, multi-category classification and browsable parent tags.
+- Carry the same filtered entries across atlas views and focus saved pins from their profiles.

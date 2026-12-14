@@ -246,3 +246,47 @@ test("journey exports keep civil dates and use UTC for timed occurrences", async
   assert.doesNotMatch(tempusCsv(events), /private/);
   assert.equal(mediaManifest({ items: [place] }).items[0].description, "View");
 });
+
+test("smart collections combine multiple categories, parent tags and live visit state", () => {
+  const entry = a.entry(
+    { name: "Harbour", lat: -33.8, lng: 151.2 },
+    {
+      cat: "Walk",
+      categories: ["Outdoors"],
+      tags: ["nature/coast"],
+    },
+  );
+  const old = { name: "Legacy", f: { cat: "Walk" } };
+  const rule = { field: "cat", value: "Outdoors" };
+  const visit = { field: "status", value: "Visited" };
+  assert.ok(a.match(a.row(entry), old.f));
+  assert.ok(a.match(a.row(entry), { tag: "nature" }));
+  assert.deepEqual(a.taggedPaths(entry.u.tags), ["nature", "nature/coast"]);
+  assert.ok(
+    a.matchesSmart(a.row(entry), { mode: "any", rules: [rule, visit] }),
+  );
+  assert.ok(
+    !a.matchesSmart(a.row(entry), { mode: "all", rules: [rule, visit] }),
+  );
+  entry.u.visits.push({ date: "2026-12-01" });
+  assert.ok(
+    a.matchesSmart(a.row(entry), { mode: "all", rules: [rule, visit] }),
+  );
+  const data = {
+    ...a.blank(),
+    items: [entry],
+    smart: [
+      old,
+      { name: "Visited outdoors", f: {}, mode: "all", rules: [rule, visit] },
+    ],
+  };
+  assert.equal(a.validate(data), data);
+  assert.throws(() =>
+    a.validate({
+      ...data,
+      smart: [
+        { name: "Invalid", f: {}, rules: [{ field: "radius", value: "-1" }] },
+      ],
+    }),
+  );
+});

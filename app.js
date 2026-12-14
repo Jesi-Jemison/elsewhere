@@ -1,4 +1,10 @@
 import {
+  renameRuleValue,
+  ruleFields,
+  ruleLimit,
+  validRules,
+} from "./smart-collections.js";
+import {
   loadCatalogue,
   mapLink,
   mapsUrls,
@@ -57,6 +63,9 @@ let d,
   sort = "Name",
   group = "",
   scope = null,
+  activeSmart = null,
+  mapViewport,
+  focusPin,
   page = 100;
 const views = [
   "List",
@@ -285,6 +294,7 @@ function centre() {
   );
   function apply(o) {
     origin = o;
+    mapViewport = undefined;
     modal.close();
     render();
   }
@@ -300,14 +310,32 @@ function show(x) {
   pop(
     p.name,
     photo(u) +
-      `<p>${[p.type, u.cat, p.area, p.lat, p.lng, status, u.rating && u.rating + " stars", u.star && "Favourite"].filter(Boolean).map(esc).join(" · ")}</p>` +
+      "<h3>Place details</h3>" +
+      `<p>${[p.type, A.categoriesOf(u).join(", "), p.area, p.lat, p.lng].filter(Boolean).map(esc).join(" · ")}</p>` +
+      (p.provenance
+        ? "<p><strong>Source</strong> " + esc(p.provenance) + "</p>"
+        : "") +
+      "<h3>Your atlas</h3><p>" +
+      esc(
+        [status, u.rating && u.rating + " stars", u.star && "Favourite"]
+          .filter(Boolean)
+          .join(" · "),
+      ) +
+      "</p>" +
       btn("Edit", () => edit(x), "primary") +
       btn("Record visit", () => visit(x)) +
       btn(u.star ? "Unfavourite" : "Favourite", () =>
         commit((c) => (c.items.find((i) => i.id === id).u.star = !u.star)),
       ) +
       (A.coords(p.lat, p.lng)
-        ? btn("Search nearby", () => {
+        ? btn("Show on map", () => {
+            mapViewport = { centre: [+p.lat, +p.lng], zoom: 15 };
+            focusPin = id;
+            modal.close();
+            view = "Map";
+            render();
+          }) +
+          btn("Search nearby", () => {
             origin = [+p.lat, +p.lng];
             modal.close();
             view = "Nearby";
@@ -341,7 +369,6 @@ function show(x) {
         Season: p.season,
         "Availability report": availability,
         Checked: p.checked,
-        Evidence: p.provenance,
         IDs: p.ids,
         Source: u.source,
         Priority: u.priority,
@@ -517,7 +544,12 @@ function visit({ id, p, u }, j) {
 }
 const organiser = (u) =>
   grid(
-    field("cat", "Category", u.cat, d.cats) +
+    field("cat", "Primary category", u.cat, d.cats) +
+      field(
+        "categories",
+        "Additional categories, comma separated",
+        (u.categories ?? []).join(", "),
+      ) +
       field("priority", "Priority · 3 highest", u.priority, ["1", "2", "3"]) +
       field("lists", "Collections, comma separated", u.lists.join(", ")) +
       field("tags", "Tags, e.g. nature/coast", u.tags.join(", ")),
@@ -623,6 +655,7 @@ function edit(item = A.entry()) {
         u: {
           ...u,
           cat: x.cat,
+          categories: A.split(x.categories),
           priority: x.priority || "2",
           plan: x.plan,
           rating: x.rating,
@@ -646,6 +679,7 @@ function edit(item = A.entry()) {
       await commit((c) => {
         let j = c.items.findIndex((i) => i.id === id);
         c.items[j < 0 ? c.items.length : j] = updated;
+        c.cats = [...new Set([...c.cats, ...A.categoriesOf(updated.u)])];
         c.lists = [...new Set([...c.lists, ...updated.u.lists])];
       });
     },
@@ -714,8 +748,9 @@ function files() {
                   match.u.lists = [...new Set([...match.u.lists, name])];
                 else {
                   current.items.push(item);
-                  if (item.u.cat && !current.cats.includes(item.u.cat))
-                    current.cats.push(item.u.cat);
+                  current.cats = [
+                    ...new Set([...current.cats, ...A.categoriesOf(item.u)]),
+                  ];
                 }
               }
               current.audit.unshift(
@@ -879,15 +914,17 @@ function bulk() {
         for (let { id, u } of c.items)
           if (ids.has(id)) {
             for (let k of ["cat", "priority"]) if (x[k]) u[k] = x[k];
-            for (let k of ["tags", "lists"])
-              u[k] = [...new Set([...u[k], ...A.split(x[k])])];
+            for (let k of ["tags", "lists", "categories"])
+              u[k] = [...new Set([...(u[k] ?? []), ...A.split(x[k])])];
           }
         c.lists = [...new Set([...c.lists, ...A.split(x.lists)])];
+        c.cats = [...new Set([...c.cats, ...A.split(x.categories)])];
       }),
     "Apply changes",
   );
 }
-function browse(criteria) {
+function browse(criteria, smart = null) {
+  activeSmart = smart;
   scope = null;
   view = "List";
   f = { ...criteria };
@@ -908,17 +945,38 @@ function manage(k, old) {
     "Save",
   );
   function change(name) {
-    if (name && d[k].includes(name)) throw Error("Already exists");
+    if (name && name !== old && d[k].includes(name))
+      throw Error("Already exists");
     return commit((c) => {
       c[k] = c[k].filter((t) => t !== old);
       if (name) c[k].push(name);
       if (!old) return;
       for (let { u } of c.items) {
-        if (k === "cats" && u.cat === old) u.cat = name;
+        if (k === "cats") {
+          if (u.cat === old) u.cat = name;
+          if (u.categories)
+            u.categories = [
+              ...new Set(
+                u.categories
+                  .map((value) => (value === old ? name : value))
+                  .filter(Boolean),
+              ),
+            ];
+        }
         if (k === "lists")
           u.lists = u.lists.map((l) => (l === old ? name : l)).filter(Boolean);
       }
-      for (let s of c.smart) if (s.f[key] === old) s.f[key] = name;
+      if (name) for (const s of c.smart) renameRuleValue(s, key, old, name);
+      else {
+        c.smart = c.smart.filter(
+          (saved) =>
+            saved.f[key] !== old &&
+            !saved.rules?.some(
+              (rule) => rule.field === key && rule.value === old,
+            ),
+        );
+        activeSmart = null;
+      }
       if (f[key] === old) f[key] = name;
     });
   }
@@ -966,7 +1024,14 @@ function editCollection(old) {
               );
               for (const { u } of c.items)
                 u.lists = u.lists.filter((name) => name !== old);
-              c.smart = c.smart.filter((saved) => saved.f.list !== old);
+              c.smart = c.smart.filter(
+                (saved) =>
+                  saved.f.list !== old &&
+                  !saved.rules?.some(
+                    (rule) => rule.field === "list" && rule.value === old,
+                  ),
+              );
+              activeSmart = null;
               if (f.list === old) delete f.list;
             });
           })
@@ -986,16 +1051,127 @@ function editCollection(old) {
     "Save collection",
   );
 }
+function editSmart(index) {
+  const saved = d.smart[index];
+  const inherited =
+    saved ?? (index === undefined ? d.smart[activeSmart] : undefined);
+  const captured = index === undefined ? f : (saved?.f ?? {});
+  const options = Object.entries(ruleFields);
+  const input = (slot) => {
+    const rule = inherited?.rules?.[slot];
+    return (
+      '<div class="grid"><label>Rule ' +
+      (slot + 1) +
+      '<select name="rule' +
+      slot +
+      '"><option value="">Choose…</option>' +
+      options
+        .map(
+          ([key, label]) =>
+            '<option value="' +
+            key +
+            '"' +
+            (key === rule?.field ? " selected" : "") +
+            ">" +
+            label +
+            "</option>",
+        )
+        .join("") +
+      "</select></label>" +
+      field(
+        "value" + slot,
+        "Value",
+        rule?.value ?? "",
+        "text",
+        'maxlength="150"',
+      ) +
+      "</div>"
+    );
+  };
+  pop(
+    "Save smart collection",
+    field(
+      "name",
+      "Name",
+      saved?.name ?? "",
+      "text",
+      'required maxlength="100"',
+    ) +
+      field(
+        "mode",
+        "Match extra rules",
+        inherited?.mode === "any" ? "Any" : "All",
+        ["All", "Any"],
+        "required",
+      ) +
+      (Object.values(captured).some(Boolean)
+        ? "<p>Captured filters also apply: " +
+          esc(Object.values(captured).filter(Boolean).join(" · ")) +
+          "</p>" +
+          field("clear", "Clear captured filters", "yes", "checkbox")
+        : "") +
+      "<p>Visit states use Visited, Unvisited or Planned. Distance uses the current centre.</p>" +
+      Array.from({ length: ruleLimit }, (_, slot) => input(slot)).join(""),
+    (values) => {
+      const name = values.name.trim();
+      const rules = Array.from({ length: ruleLimit }, (_, slot) => ({
+        field: values["rule" + slot],
+        value: values["value" + slot].trim(),
+      })).filter((rule) => rule.field || rule.value);
+      if (!name || !validRules(rules))
+        throw Error("Enter a name and complete each rule with a valid value.");
+      if (
+        d.smart.some(
+          (search, i) =>
+            i !== index && search.name.toLowerCase() === name.toLowerCase(),
+        )
+      )
+        throw Error("A smart collection with this name already exists.");
+      const search = {
+        name,
+        f: values.clear ? {} : { ...captured },
+        rules,
+        mode: values.mode === "Any" ? "any" : "all",
+      };
+      return commit((c) => {
+        c.smart[index ?? c.smart.length] = search;
+        if (activeSmart === index) f = { ...search.f };
+      });
+    },
+    "Save",
+  );
+}
+
 function collections(rows) {
+  const paths = A.taggedPaths(d.items.flatMap(({ u }) => u.tags));
   return (
-    "<h2>Saved searches</h2>" +
+    "<h2>Smart collections</h2>" +
+    btn("New smart collection", () => editSmart(d.smart.length)) +
     d.smart
       .map(
         (s, i) =>
-          btn(s.name, () => browse(s.f)) +
-          btn("Remove " + s.name, () => commit((c) => c.smart.splice(i, 1))),
+          "<article>" +
+          btn(s.name, () => browse(s.f, i), "name") +
+          "<p>" +
+          d.items.filter((item) => {
+            const row = A.row(item, origin);
+            return A.match(row, s.f) && A.matchesSmart(row, s);
+          }).length +
+          " matching entries</p>" +
+          btn("Edit " + s.name, () => editSmart(i)) +
+          btn("Remove " + s.name, () =>
+            commit((c) => {
+              c.smart.splice(i, 1);
+              activeSmart = null;
+            }),
+          ) +
+          "</article>",
       )
       .join("") +
+    (paths.length
+      ? "<h2>Tags</h2>" +
+        paths.map((path) => btn(path, () => browse({ tag: path }))).join("")
+      : "") +
     ["lists", "cats"]
       .map(
         (k) =>
@@ -1019,7 +1195,9 @@ function collections(rows) {
                     "</span> "
                   : "";
                 let a = rows.filter((x) =>
-                  k === "cats" ? x.u.cat === t : x.u.lists.includes(t),
+                  k === "cats"
+                    ? A.categoriesOf(x.u).includes(t)
+                    : x.u.lists.includes(t),
                 );
                 return (
                   "<article>" +
@@ -1198,7 +1376,10 @@ function drawMap(rows) {
     attributionControl: true,
     zoomAnimation: false,
     fadeAnimation: false,
-  }).setView(origin.length ? origin : [-33.87, 151.21], 11);
+  }).setView(
+    mapViewport?.centre ?? (origin.length ? origin : [-33.87, 151.21]),
+    mapViewport?.zoom ?? 11,
+  );
   const currentMap = map;
   loadOutline()
     .then((outline) => {
@@ -1228,7 +1409,7 @@ function drawMap(rows) {
           title: x.p.name,
           alt: x.p.name,
           icon: L.divIcon({
-            className: "pin",
+            className: x.id === focusPin ? "pin pin-focus" : "pin",
             html: x.u.visits.length ? "✓" : "•",
             iconSize: [30, 30],
           }),
@@ -1236,7 +1417,12 @@ function drawMap(rows) {
       );
     }
   map.addLayer(markers);
-  if (points.length) map.fitBounds(points, { maxZoom: 15, padding: [28, 28] });
+  if (!mapViewport && points.length)
+    map.fitBounds(points, { maxZoom: 15, padding: [28, 28] });
+  map.on("moveend", () => {
+    if (map === currentMap)
+      mapViewport = { centre: map.getCenter(), zoom: map.getZoom() };
+  });
   map.on("click", (e) =>
     edit(
       A.entry({ lat: e.latlng.lat.toFixed(6), lng: e.latlng.lng.toFixed(6) }),
@@ -1282,16 +1468,12 @@ function render() {
     '">' +
     btn("Filters · " + Object.values(f).filter(Boolean).length, filters) +
     btn("Centre" + (origin.length ? " ✓" : ""), centre) +
-    btn("Save search", () =>
-      pop(
-        "Save current filters",
-        field("name", "Name", "", "text", "required") +
-          "<p>Distance uses the current centre when reopened.</p>",
-        (x) => commit((c) => c.smart.push({ name: x.name, f: { ...f } })),
-        "Save",
-      ),
-    ) +
+    btn("Save search", () => editSmart()) +
+    (activeSmart !== null && d.smart[activeSmart]
+      ? "<span>Smart collection: " + esc(d.smart[activeSmart].name) + "</span>"
+      : "") +
     btn("Reset", () => {
+      activeSmart = null;
       f = {};
       scope = null;
       render();
@@ -1312,63 +1494,117 @@ function render() {
 }
 let catalogue;
 let localities;
-async function discover() {
+function discoveryProfile(item) {
+  const { p, u } = item;
+  const maps = mapsUrls(p);
+  pop(
+    p.name,
+    "<h3>Locus place details</h3><p>" +
+      esc([p.type, u.cat, p.area].filter(Boolean).join(" · ")) +
+      "</p>" +
+      "<p>" +
+      esc(p.provenance) +
+      "</p>" +
+      (p.type === "Locality"
+        ? "<p>This pin represents the locality. Directions use its name and area.</p>"
+        : "") +
+      link("Source", p.link) +
+      link("Open in Google Maps", maps.place) +
+      btn(
+        "Save to my atlas",
+        () => edit({ ...item, evidence: A.evidence(p, {}, p.provenance) }),
+        "primary",
+      ),
+  );
+}
+async function discover(query = f.q ?? "", type = "", radius = f.radius || "") {
   pop("Searching Locus", "Loading regional places…");
   const dialogForm = modal.firstChild;
   try {
-    await Promise.all([
+    await Promise.allSettled([
       catalogue ? null : loadCatalogue().then((value) => (catalogue = value)),
       localities
         ? null
         : loadLocalities().then((value) => (localities = value)),
     ]);
-    const criteria = { centre: origin, query: f.q };
-    const places = searchCatalogue(catalogue, criteria);
-    const regions = localityMatches(localities, {
-      ...criteria,
-      ...(f.radius ? { radius: +f.radius } : {}),
-    });
+    const criteria = {
+      centre: origin,
+      query,
+      ...(radius ? { radius: +radius } : {}),
+    };
+    const places = catalogue ? searchCatalogue(catalogue, criteria) : [];
+    const regions = localities ? localityMatches(localities, criteria) : [];
     if (!modal.open || modal.firstChild !== dialogForm) return;
     pop(
       "Locus places",
-      "<p>Browse venues and NSW localities from Locus. Locality pins mark a representative point.</p>" +
-        "<h3>Venues and destinations</h3>" +
-        (catalogue.truncated
-          ? "<p>This catalogue contains a subset of the region.</p>"
+      grid(
+        field("query", "Search Locus", query) +
+          field("type", "Show", type, ["Venues", "Localities"]) +
+          (origin.length
+            ? field(
+                "radius",
+                "Radius (km)",
+                radius,
+                "number",
+                'min="0.1" max="1000" step="any"',
+              )
+            : ""),
+      ) +
+        "<p>Venue search defaults to 2 km and locality search to 20 km from your centre. Locality pins mark representative points.</p>" +
+        (type !== "Localities"
+          ? "<h3>Venues and destinations</h3>" +
+            (catalogue?.truncated
+              ? "<p>This catalogue contains a subset of the region.</p>"
+              : "") +
+            (places
+              .map((place) => {
+                const [saved, confidence] = A.duplicate(d.items, place);
+                const exact = saved && confidence === "High";
+                return (
+                  "<article>" +
+                  btn(place.p.name, () =>
+                    exact ? show(saved) : discoveryProfile(place),
+                  ) +
+                  " " +
+                  esc(place.p.provenance) +
+                  " " +
+                  link("Source", place.p.link) +
+                  (exact ? " <small>In your atlas</small>" : "") +
+                  "</article>"
+                );
+              })
+              .join("") ||
+              (catalogue
+                ? "<p>No catalogue places match.</p>"
+                : "<p>The venue catalogue is temporarily unavailable.</p>"))
           : "") +
-        (places
-          .map((place) => {
-            const [saved, confidence] = A.duplicate(d.items, place);
-            const exact = saved && confidence === "High";
-            return (
-              "<article>" +
-              btn(place.p.name, () => (exact ? show(saved) : edit(place))) +
-              esc(place.p.provenance) +
-              " " +
-              link("Source", place.p.link) +
-              (exact ? " <small>In your atlas</small>" : "") +
-              "</article>"
-            );
-          })
-          .join("") || "<p>No catalogue places match.</p>") +
-        "<h3>NSW localities</h3>" +
-        (regions
-          .map((region) => {
-            const item = localityEntry(region);
-            const [saved, confidence] = A.duplicate(d.items, item);
-            return (
-              "<article>" +
-              btn(region.name + " · NSW", () =>
-                saved && confidence === "High" ? show(saved) : edit(item),
-              ) +
-              (origin.length
-                ? " <small>" + region.km.toFixed(1) + " km</small>"
-                : "") +
-              "</article>"
-            );
-          })
-          .join("") || "<p>No localities match.</p>") +
+        (type !== "Venues"
+          ? "<h3>NSW localities</h3>" +
+            (regions
+              .map((region) => {
+                const item = localityEntry(region);
+                const [saved, confidence] = A.duplicate(d.items, item);
+                const exact = saved && confidence === "High";
+                return (
+                  "<article>" +
+                  btn(region.name + " · NSW", () =>
+                    exact ? show(saved) : discoveryProfile(item),
+                  ) +
+                  (origin.length
+                    ? " <small>" + region.km.toFixed(1) + " km</small>"
+                    : "") +
+                  (exact ? " <small>In your atlas</small>" : "") +
+                  "</article>"
+                );
+              })
+              .join("") ||
+              (localities
+                ? "<p>No localities match.</p>"
+                : "<p>The locality snapshot is temporarily unavailable.</p>"))
+          : "") +
         link("Locus geography and source notices", locusSource),
+      (values) => discover(values.query, values.type, values.radius ?? ""),
+      "Search",
     );
   } catch {
     if (modal.open && modal.firstChild === dialogForm)
@@ -1384,7 +1620,7 @@ function results() {
   let rows = d.items
     .filter((x) => !scope || scope.has(x.id))
     .map((x) => A.row(x, origin))
-    .filter((x) => A.match(x, f));
+    .filter((x) => A.match(x, f) && A.matchesSmart(x, d.smart[activeSmart]));
   let keys = {
     Name: (x) => x.p.name,
     Area: (x) => x.p.area || "",
@@ -1393,7 +1629,7 @@ function results() {
     Distance: (x) => x.km,
     Next: (x) => (x.up ? Date.parse(x.up.split("[")[0]) : Infinity),
     Visits: (x) => -x.u.visits.length,
-    Category: (x) => x.u.cat || "",
+    Category: (x) => A.categoriesOf(x.u).join(", "),
   };
   let compare = (k) => (a, b) => {
     let v = keys[k](a),
@@ -1442,7 +1678,7 @@ function results() {
         ">" +
         btn((u.star ? "★ " : "") + p.name, () => show(x), "name");
       let cells = [
-        u.cat || p.type,
+        A.categoriesOf(u).join(", ") || p.type,
         p.area,
         status,
         u.priority,
@@ -1525,6 +1761,11 @@ function results() {
       '<p id="notice">Click the map to pin. ' +
       rows.filter((x) => !A.coords(x.p.lat, x.p.lng)).length +
       ' without coordinates.</p><div id="map"></div>' +
+      btn("Fit filtered places", () => {
+        mapViewport = undefined;
+        focusPin = undefined;
+        results();
+      }) +
       btn("Enter pin coordinates", () => edit(A.entry({ lat: "" }))) +
       btn("Browse around map centre", () => {
         if (!map) return;

@@ -50,6 +50,8 @@ try {
     await click("+ Save");
     await fill("name", "Garden");
     await fill("note", "Secret");
+    await fill("categories", "Outdoors, Family");
+    await fill("tags", "nature/coast");
     await fill("lists", "Walks, Trips");
     await p.locator("summary").click();
     await fill("lat", "-33.8");
@@ -109,7 +111,25 @@ try {
     await click("Save");
     await click("Reset");
     await click("Collections");
+    await click("Edit Saved walk");
+    await p.locator('[name="rule0"]').selectOption("cat");
+    await fill("value0", "Outdoors");
+    await p.locator('[name="rule1"]').selectOption("tag");
+    await fill("value1", "nature");
+    await click("Save");
+    await p.locator("dialog[open]").waitFor({ state: "hidden" });
     await click("Saved walk");
+    for (const atlasView of ["Gallery", "Table", "Map", "List"]) {
+      await click(atlasView);
+      assert.equal(
+        await p.getByRole("heading", { name: "1 entry", exact: true }).count(),
+        1,
+      );
+      if (atlasView === "Map") {
+        await p.locator(".pin").first().waitFor();
+        await p.getByRole("link", { name: "Locus / ABS CC BY 4.0" }).waitFor();
+      }
+    }
     await click("Garden");
     assert.equal(await p.getByAltText("Synthetic pixel").count(), 1);
     await click("Close");
@@ -171,6 +191,8 @@ try {
       .getByRole("dialog")
       .getByRole("button", { name: gallery, exact: true })
       .click();
+    await p.getByRole("heading", { name: "Locus place details" }).waitFor();
+    await click("Save to my atlas");
     await fill("note", "Personal gallery note");
     await click("Save entry");
     await search.click();
