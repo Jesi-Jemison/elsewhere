@@ -89,6 +89,9 @@ try {
     await click("Save collection");
     await p.getByText("Harbour walks", { exact: true }).waitFor();
     await click("Move Walks down");
+    await p
+      .getByRole("button", { name: "Move Walks up", exact: true })
+      .waitFor();
     const ordered = await p
       .locator("#results article button.name")
       .allTextContents();
