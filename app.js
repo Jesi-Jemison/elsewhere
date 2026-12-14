@@ -6,6 +6,7 @@ import {
 } from "./providers.js";
 import * as A from "./atlas.js";
 import { unlock } from "./vault.js";
+import { accountSettings, isAccountSite, openAccountAtlas } from "./account.js";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import "leaflet.markercluster";
@@ -105,9 +106,10 @@ async function commit(fn) {
   let copy = structuredClone(d);
   fn(copy);
   A.validate(copy);
-  if (new Blob([JSON.stringify(copy)]).size > 99000000)
+  const maxBytes = vault.account ? 3_000_000 : 99_000_000;
+  if (new Blob([JSON.stringify(copy)]).size > maxBytes)
     throw Error(
-      "Atlas exceeds the backup limit. Remove large photos before saving.",
+      "Atlas exceeds the save limit. Remove large photos before saving.",
     );
   await vault.save(copy);
   d = copy;
@@ -122,7 +124,7 @@ function login(create = false) {
   form(
     root,
     `<section class="login">${brand}<small>PERSONAL EXPLORATION ATLAS</small><h1>${create ? "Start an atlas" : "Welcome back"}</h1>
-<p>Encrypted in this browser only. Keep a backup before changing devices or preview URLs. Lost passwords cannot be recovered.</p>${field("name", "Atlas name", "", "text", 'required pattern="[A-Za-z0-9_]+"') + field("pass", "Passphrase · 12+ characters", "", "password", 'required minlength="12"')}<button class="primary">${create ? "Create atlas" : "Unlock"}</button>${btn(create ? "Back" : "New atlas", () => login(!create))}</section>`,
+<p>Encrypted in this browser only. Keep a backup before changing devices or preview URLs. Lost passwords cannot be recovered.</p>${field("name", "Atlas name", "", "text", 'required pattern="[A-Za-z0-9_]+"') + field("pass", "Passphrase · 12+ characters", "", "password", 'required minlength="12"')}<button class="primary">${create ? "Create atlas" : "Unlock"}</button>${btn(create ? "Back" : "New atlas", () => login(!create))}${isAccountSite(location.hostname) ? btn("Use Jesicat Account", startAccount) : ""}</section>`,
     async (x) => {
       try {
         vault = await unlock(x.name, x.pass, create);
@@ -136,7 +138,68 @@ function login(create = false) {
     },
   );
 }
-login();
+let checkingAccount = false;
+let waitingForSignIn = false;
+const accountPage = (heading, content) =>
+  '<section class="login">' +
+  brand +
+  "<h1>" +
+  heading +
+  "</h1>" +
+  content +
+  "</section>";
+async function startAccount() {
+  if (checkingAccount) return;
+  checkingAccount = true;
+  waitingForSignIn = false;
+  actions = [];
+  root.innerHTML = accountPage(
+    "Opening your atlas",
+    '<p role="status">Checking Jesicat Account…</p>',
+  );
+  try {
+    const account = await openAccountAtlas();
+    if (account) {
+      vault = account;
+      d = account.data;
+      render();
+      return;
+    }
+    waitingForSignIn = true;
+    root.innerHTML = accountPage(
+      "Sign in to Jesicat",
+      "<p>Open Jesicat Account and return here to continue.</p>" +
+        link("Open Jesicat Account", accountSettings) +
+        btn("Check sign-in", startAccount) +
+        btn("Open a device atlas", () => {
+          waitingForSignIn = false;
+          login();
+        }),
+    );
+  } catch {
+    root.innerHTML = accountPage(
+      "Account temporarily unavailable",
+      "<p>Check your Jesicat sign-in and try again.</p>" +
+        link("Open Jesicat Account", accountSettings) +
+        btn("Try again", startAccount) +
+        btn("Open a device atlas", () => login()),
+    );
+  } finally {
+    checkingAccount = false;
+  }
+}
+if (isAccountSite(location.hostname)) {
+  window.addEventListener("focus", () => {
+    if (waitingForSignIn) void startAccount();
+  });
+  window.addEventListener("pageshow", (event) => {
+    if (event.persisted && (waitingForSignIn || vault?.account))
+      location.reload();
+  });
+  void startAccount();
+} else {
+  login();
+}
 function filters() {
   let fieldset = [
     ["area", "Area"],
@@ -911,7 +974,9 @@ function render() {
     brand.replace("<div", "<h1").replace("</div>", "</h1>") +
     "<div>" +
     btn("Import / backup", files) +
-    btn("Lock", () => location.reload()) +
+    (vault.account
+      ? link("Jesicat Account", accountSettings)
+      : btn("Lock", () => location.reload())) +
     btn("+ Save", () => edit(), "primary") +
     "</div></header><nav>" +
     views

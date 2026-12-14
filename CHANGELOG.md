@@ -2,6 +2,7 @@
 
 ## 14 December 2026
 
+- Use the existing Jesicat Account session for the production atlas and save with owner-scoped revisions.
 - Search the Sydney Locus pilot from Nearby with source attribution and stable place IDs.
 - Remove direct discovery and tile requests to external public services.
 - Add standard Maps launch, directions and parking links.

@@ -14,4 +14,4 @@ Updated 14 December 2026. [Hyper #20](https://github.com/Jesi-Jemison/hyper/issu
 | Go Anywhere, Walk Your World, Host, Mosh Moth, IRL and Bullet | Locus references can provide shared place identity. Existing reference export is deliberate; authenticated integration remains open. |
 | Weather, transport and events | Keep sources optional until permissions, rights, cost and shared contracts are verified. Mosh Moth owns canonical live music events. |
 
-Jesicat Platform is the shared database. Only canonical catalogue tables are currently in use for this sprint. Elsewhere personal records are local pending shared account and backup acceptance.
+Jesicat Platform is the shared database. Elsewhere uses the existing Hyper sign-in session from the production domain. Its owner-scoped account workspace is separate from the catalogue. Existing device atlases may be exported and restored into the account workspace.

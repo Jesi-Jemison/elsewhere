@@ -2,11 +2,13 @@
 
 Private exploration atlas for places, events and memories. [Sprint review](https://github.com/Jesi-Jemison/elsewhere/pull/1) · [Hyper checkpoint](https://github.com/Jesi-Jemison/hyper/issues/20)
 
-## Try the preview
+## Open your atlas
 
-Choose New atlas, enter an anonymous local name using letters, numbers or underscores and set a unique passphrase of 12 or more characters. Save a location, add it to several comma-separated collections and record a visit. Use Filters and Save search to keep a dynamic shortlist. Nearby uses a manually chosen centre or optional device permission. Nearby discovery reads the regional Locus catalogue and filters it on your device. The map shows local pins and clusters.
+Open [Elsewhere](https://elsewhere.jesicat.online) while signed into [Jesicat Account](https://hyper.jesicat.online/settings). Elsewhere opens the atlas tied to your existing account. If signed out, sign in through Jesicat Account and return to Elsewhere.
 
-Use synthetic records until owner acceptance. Every browser profile and hostname has its own storage. Import / backup exports a readable JSON file containing private notes and photos. Hold it securely. Restore replaces the current atlas. There is no password recovery, account sync or server backup.
+Account records sync to an owner-scoped workspace on Jesicat Platform. Use Import / backup to export the atlas or import a backup from an earlier device atlas. Device atlases still work on their original browser and hostname. Backup files contain readable private data, including photos. A restore replaces the atlas after confirmation. The current account sync limit is 3 MB.
+
+Use Nearby to search the regional Locus catalogue on your device. The map shows local pins and clusters.
 
 ## Run
 
