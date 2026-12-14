@@ -255,3 +255,8 @@ td {
     transition: none !important;
   }
 }
+
+.pin.pin-focus {
+  outline: 3px solid var(--ochre);
+  outline-offset: 2px;
+}

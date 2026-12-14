@@ -17,3 +17,14 @@ Representative imports, portable collections, map rendering and existing account
 ## Next executable checkpoint
 
 Verify the live release's account workspace, Locus locality search and outline after deployment. Track deferred live integrations in Hyper and do not use separate dataset or tile services for Phase 2. Run the rollback sequence by reverting the app release if account entry stops working. Retain the existing workspace migration and export a backup before restoring data.
+
+## Phase 2 interaction checkpoint
+
+14 December 2026 · Australia/Sydney. The follow-on branch `phase-2/atlas-discovery` starts at production commit `7b0e62e`. The Locus NSW extracts and curated place snapshot remain the canonical source material. Their files, attribution and refresh process are in [Locus NSW geography](LOCUS-NSW.md).
+
+- Search Locus by name or postcode, narrow to venues or localities, and optionally override the distance around a selected centre. Venue and locality snapshot failures are handled independently. Results open a source-attributed profile before saving. A matching canonical reference opens the existing private record.
+- Map, list, gallery and table consume the same filtered rows. A profile can focus its pin and the map retains a manually chosen viewport until the user fits the filtered locations again.
+- Atlas records support an editable primary category, additional categories and browseable parent tags. Smart collections can combine up to five rules using all or any, with existing saved filters preserved. The same rules apply across views. Older backups and saved searches remain supported.
+- Verification passed locally: 29 Node tests, the project manifest validator, compilation and Chromium smoke at 375 px and 1280 px. The smoke checks smart rules across synchronized atlas views, map attribution, the source profile, deduplication, CSV and KMZ import and backup restore.
+- Database migrations: none. Additional data sources and recurring API spend: none. Existing account integration and production release remain at `7b0e62e` pending approval for the follow-on release.
+- Next executable task: review the preview attached to the pull request, then verify the release in the signed-in Jesicat workspace after owner approval. A real two-account restore and the owner's Takeout archive remain separate acceptance checks.
