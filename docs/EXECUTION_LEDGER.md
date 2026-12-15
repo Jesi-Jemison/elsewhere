@@ -45,3 +45,15 @@ Verification passed with 30 Node checks, manifest validation, Vite build and Chr
 The recovery uses the existing workspace schema and Locus snapshots. Migrations and additional API spend remain at zero for this change. The Data Mage registry already identifies both geographic assets and their attribution.
 
 Next executable task: confirm owner fixtures if real-account acceptance is wanted. Use two authorised Jesicat sessions and disposable records for isolation and restore. Use a redacted representative Takeout archive to check real saved-list variants. IRL import awaits a published private-media contract, and Tempus sharing remains at the export boundary until it has a shared event store.
+
+## Account and import acceptance
+
+15 December 2026 · Australia/Sydney. Production starts at `64adabc`. The live Elsewhere workspace policy requires the authenticated owner for reads and writes, restricts anonymous reads and denies changes to the owner ID. The policy was inspected without changing production data.
+
+An isolated PostgreSQL acceptance run used the repository migration, the current Hyper workspace adapter and Elsewhere's account client. Two synthetic owners saved separate disposable atlases. The run confirmed read and update isolation, account-switch rejection, stale revision rejection, owner-only backup restore, and anonymous denial. Live sign-in with two authorised accounts remains a separate acceptance check.
+
+The import patch recognises common Takeout header aliases, uses a CSV list heading as the default when present, and retains compatible per-row list names from CSV or GeoJSON. Representative fixtures verify stability across repeated imports and preservation of existing private notes. A real redacted Takeout archive is still needed for owner-file acceptance.
+
+Verified: 31 Node checks, manifest validation, Vite build, and desktop and mobile Chromium smoke. The current Tempus Join engine matched all three synthetic Elsewhere calendar rows, with private notes omitted. Direct Tempus sync and IRL import still depend on receiving interfaces from those applications.
+
+No new migrations, infrastructure or API spend. Review the protected preview attached to the acceptance PR before promotion. Production data and account permissions were inspected read-only.

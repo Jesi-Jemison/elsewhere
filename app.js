@@ -726,7 +726,7 @@ function files() {
       d.audit.map((a) => "<p>" + esc(a) + "</p>").join(""),
     async ({ file }) => {
       if (file.size > 100000000) throw Error("Use files under 100 MB");
-      let { rows, backup, collection } = await readImport(file);
+      let { rows, backup, collection, suggestedList } = await readImport(file);
       if (collection) {
         const name = collection.lists[0];
         return pop(
@@ -782,6 +782,7 @@ function files() {
           "Note",
           "URL",
           "Comment",
+          "Collection",
           "Tags",
           "Area",
           "Lat",
@@ -792,22 +793,16 @@ function files() {
         field(
           "list",
           "Collection",
-          file.name.replace(/\.[^.]+$/, ""),
+          (suggestedList || file.name.replace(/\.[^.]+$/, "")).replaceAll(
+            ",",
+            " ",
+          ),
           "text",
           'required pattern="[^,]+"',
         ) +
           grid(
             keys
-              .map((k) =>
-                field(
-                  k,
-                  k,
-                  headers.find(
-                    (h) => h.trim().toLowerCase() === k.toLowerCase(),
-                  ),
-                  headers,
-                ),
-              )
+              .map((k) => field(k, k, A.importColumn(headers, k), headers))
               .join(""),
           ),
         (x) => {
@@ -888,6 +883,7 @@ function preview(stage, list) {
             c.items.push(x);
             added++;
           }
+          c.lists = [...new Set([...c.lists, ...x.u.lists])];
         });
         if (!c.lists.includes(list)) c.lists.push(list);
         c.audit.unshift(
