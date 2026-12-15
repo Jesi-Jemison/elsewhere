@@ -46,3 +46,8 @@ No product release has been approved. The template foundation is not a product v
 
 - Distinguish individual visits from unique visited places and include saved localities in place totals.
 - Record new save dates and show first-visit delay for entries with a known, eligible interval.
+
+## Takeout import acceptance
+
+- Recognise common saved-place headers and use the exported CSV list title during import.
+- Preserve row-level collection memberships and deduplicate repeated imports while retaining private notes.

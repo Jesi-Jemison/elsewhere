@@ -329,3 +329,50 @@ test("visit metrics reconcile localities, repeat visits and known first-visit in
     }),
   );
 });
+
+test("Takeout export variants preserve list membership and private notes across repeat imports", () => {
+  const csv = a.readFile(
+    'Weekend places\n\nName,Google Maps URL,Notes,List Name\n"Harbour Garden",https://www.google.com/maps/search/?api=1&query_place_id=test-1,"Bring lunch","Sydney walks"',
+  );
+  const fields = ["Title", "URL", "Note", "Collection"];
+  const row = csv.rows[0];
+  const place = a.candidate(
+    Object.fromEntries(
+      fields.map((key) => [key, row[a.importColumn(Object.keys(row), key)]]),
+    ),
+    csv.suggestedList,
+  );
+  Object.assign(place.p, mapLink(place.p.link));
+  assert.deepEqual(place.u.lists, ["Weekend places", "Sydney walks"]);
+  place.u.note = "Private edit";
+  const json = a.readFile(
+    JSON.stringify({
+      type: "FeatureCollection",
+      features: [
+        {
+          geometry: { type: "Point", coordinates: [151.2, -33.8] },
+          properties: {
+            Location: { "Business Name": "Harbour Garden", Address: "Sydney" },
+            "Google Maps URL":
+              "https://www.google.com/maps/search/?api=1&query_place_id=test-1&query=garden",
+            "List Name": "Yearly trips",
+            Note: "Bring lunch",
+            Comment: "Bring lunch",
+          },
+        },
+      ],
+    }),
+  );
+  const incoming = a.candidate(json.rows[0], "Takeout");
+  Object.assign(incoming.p, mapLink(incoming.p.link));
+  assert.deepEqual(a.duplicate([place], incoming), [place, "High"]);
+  a.merge(place, incoming);
+  a.merge(place, incoming);
+  assert.equal(place.u.note, "Private edit\nBring lunch");
+  assert.deepEqual(place.u.lists, [
+    "Weekend places",
+    "Sydney walks",
+    "Takeout",
+    "Yearly trips",
+  ]);
+});

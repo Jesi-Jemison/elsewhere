@@ -152,13 +152,25 @@ try {
       await p.locator("input[type=file]").setInputFiles({
         name: "Trip.csv",
         mimeType: "text/csv",
-        buffer: Buffer.from("Title,Note,URL\nHill,View,https://example.org"),
+        buffer: Buffer.from(
+          "Favourite viewpoints\n\nName,Notes,Google Maps URL,List Name\nHill,View,https://example.org,Weekend trips",
+        ),
       });
       await click("Read file");
+      assert.equal(
+        await p.locator('dialog [name="list"]').getAttribute("value"),
+        "Favourite viewpoints",
+      );
       await click("Review matches");
       await click("Confirm import");
       await p.getByText("2 entries", { exact: true }).waitFor();
     }
+    await click("Hill");
+    assert.match(
+      await p.locator("dialog").innerText(),
+      /Favourite viewpoints, Weekend trips/,
+    );
+    await click("Close");
     await click("Import / backup");
     await p.locator("input[type=file]").setInputFiles({
       name: "Walking pins.kmz",

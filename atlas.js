@@ -171,6 +171,23 @@ export function match({ p, u, status, km, up, availability }, f) {
       times(p, f.date, 1)[0]?.startsWith(f.date))
   );
 }
+const importAliases = {
+  Title: ["title", "name"],
+  URL: ["url", "google maps url", "maps url"],
+  Note: ["note", "notes"],
+  Collection: ["collection", "list", "list name"],
+  Area: ["area", "address"],
+  Lat: ["lat", "latitude"],
+  Lng: ["lng", "lon", "longitude"],
+};
+
+export function importColumn(headers, key) {
+  const aliases = importAliases[key] ?? [key.toLowerCase()];
+  return aliases
+    .map((alias) => headers.find((h) => h.trim().toLowerCase() === alias))
+    .find(Boolean);
+}
+
 export function readFile(s) {
   s = s.replace(/^\uFEFF/, "").trim();
   if (s.startsWith("<")) {
@@ -245,8 +262,10 @@ export function readFile(s) {
             p.name ||
             p.Location?.Address,
           URL: p["Google Maps URL"] || p.url,
-          Note: p.Note || p.Comment,
-          Area: p.Location?.Address,
+          Note: p.Note ?? p.Notes,
+          Comment: p.Comment,
+          Collection: p["List Name"] ?? p.List ?? p.Collection,
+          Area: p.Location?.Address ?? p.Address,
           Lat: lat || lng ? lat : "",
           Lng: lat || lng ? lng : "",
         };
@@ -256,7 +275,7 @@ export function readFile(s) {
   let parsed = Papa.parse(s, { skipEmptyLines: "greedy", delimiter: "," });
   if (parsed.errors.length) throw Error(parsed.errors[0].message);
   let i = parsed.data.findIndex(
-    (a) => a.some((v) => /^title$/i.test(v)) && a.some((v) => /^url$/i.test(v)),
+    (headers) => importColumn(headers, "Title") && importColumn(headers, "URL"),
   );
   let [keys, ...records] = parsed.data.slice(Math.max(i, 0));
   if (
@@ -267,11 +286,22 @@ export function readFile(s) {
     throw Error("Review duplicate headers or inconsistent columns");
   return {
     rows: records.map((a) => Object.fromEntries(keys.map((k, j) => [k, a[j]]))),
+    suggestedList:
+      i > 0 && parsed.data[0].length === 1
+        ? parsed.data[0][0].trim()
+        : undefined,
   };
 }
 export function candidate(r, list) {
   let link = url(r.URL),
-    name = r.Title?.trim() || link;
+    name = typeof r.Title === "string" ? r.Title.trim() || link : link;
+  const choices = [list, r.Collection]
+    .filter(
+      (value) =>
+        typeof value === "string" && value.trim() && !value.includes(","),
+    )
+    .map((value) => value.trim());
+  const lists = [...new Set(choices)];
   if (!name || (r.URL && !link) || ((r.Lat || r.Lng) && !coords(r.Lat, r.Lng)))
     throw Error("Check title, URL and coordinates");
   return entry(
@@ -284,10 +314,16 @@ export function candidate(r, list) {
       provenance: "Imported file",
     },
     {
-      source: list,
-      lists: [list],
+      source: lists[0] ?? "",
+      lists,
       tags: split(r.Tags),
-      note: [r.Note, r.Comment].filter(Boolean).join("\n"),
+      note: [
+        ...new Set(
+          [r.Note, r.Comment]
+            .filter((value) => typeof value === "string" && value.trim())
+            .map((value) => value.trim()),
+        ),
+      ].join("\n"),
     },
   );
 }
