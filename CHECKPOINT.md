@@ -1,33 +1,20 @@
-# Template checkpoint
+# Elsewhere checkpoint
 
-## Current state
+19 December 2026, Australia/Sydney.
 
-This is a reusable documentation and validation template. It is not a product and has no product release. Automatic Hyper registration remains disabled until live acceptance passes.
+## Evidence correction
 
-## Completed
+This project's inherited template checkpoint linked to the template's Hyper record and claimed unrelated template checks and branch cleanup. Those claims have been removed. They are not evidence for this project.
 
-- Standard project and AI operating documents are on main.
-- Six lifecycle phases and semantic release gates are documented.
-- New project setup requires a Hyper identity match before feature work.
-- Hyper record created and linked: https://hyper.jesicat.online/projects/jesicat-project-template-72e3f535.
-- Australian English, short layouts and no em dashes are enforced in canonical files.
-- The template pull request was squash merged as `6c7f10a794116816f2ea31371727926411504680`.
+Canonical repository: https://github.com/Jesi-Jemison/elsewhere
+Numeric repository ID: 1486463179.
 
-## Checks
+Read README.md, PROJECT.md and ROADMAP.md for this project's scope and implementation claims. This documentation correction does not change lifecycle, release approval, application code or account data. Automatic Hyper registration remains disabled.
 
-Pull request runs 47718462062 and 47718462088 passed. They ran the manifest validator and Node test suite.
+## Resume
 
-## Next
+Review current main, open PRs and deployment evidence before implementation. Match the existing Hyper identity by repository ID and aliases; do not create a duplicate. Complete the project's outstanding acceptance checks and record exact tested commits. A deployment alone does not establish functional acceptance.
 
-- Link this repository to its Hyper record and record its lifecycle state.
-- Pilot owner-led onboarding with one safe new project.
-- Complete the owner-led onboarding pilot with one safe new project and record the acceptance evidence.
-- Keep auto-registration disabled until repository-ID matching, safe retries, duplicate prevention, manual edit preservation, access isolation and recovery pass live acceptance.
+## Validation boundary
 
-## Branch baseline
-
-The merged onboarding branch was deleted after PR #1 was verified as merged and the branch head matched the merged PR head. A fresh GitHub branch query confirms that `main` is the repository's only branch.
-
-## Limits
-
-This change does not implement Hyper account registration or create an application framework.
+Confirmed repository identity against the connected GitHub inventory. Removed only inherited checkpoint assertions. No runtime tests are claimed for this documentation-only correction. The portfolio audit remains in progress at Jesi-Jemison/jesicat-standards/docs/audit-2026-12-18/.
